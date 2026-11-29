@@ -99,10 +99,15 @@ let toastHideTimeoutId = null;
 let welcomeTimeoutId = null;
 
 // Zoom / Camera State
-let spawnerY = 100;
+const BASE_SPAWNER_Y = 178;
+let spawnerY = BASE_SPAWNER_Y;
 let cameraZoom = 1.0;
 let cameraOffsetY = 0;
-const MIN_SPAWN_GAP = 300; // Minimum gap between highest box and spawner
+const MIN_SPAWN_GAP = 280; // Minimum gap between highest box and spawner
+
+// Physics Fixed Timestep (prevents Verlet bounce explosions on frame-time spikes or high-Hz displays)
+const FIXED_PHYSICS_DT = 1000 / 60;
+let physicsAccumulator = 0;
 
 // Performance Vars
 let frameCount = 0;
@@ -290,10 +295,10 @@ const leaderboardShareBtn = document.getElementById('leaderboard-share-btn');
 
 const Shop = {
     themes: {
-        standard: { name: 'Standard', price: 0, desc: 'Classic Blue' },
-        christmas: { name: 'Christmas', price: 25, desc: 'Festive Holiday' },
-        neon: { name: 'Neon City', price: 100, desc: 'Cyberpunk Vibes' },
-        underwater: { name: 'Underwater', price: 100, desc: 'Deep Sea' }
+        standard: { name: 'Standard', price: 0, desc: 'Cozy Papercraft' },
+        christmas: { name: 'Christmas', price: 25, desc: 'Cartoon Holiday' },
+        neon: { name: 'Neon City', price: 100, desc: '3D Synthwave' },
+        underwater: { name: 'Underwater', price: 100, desc: 'Deep Sea Craft' }
     },
 
     open: function () {
@@ -334,8 +339,9 @@ const Shop = {
                 `;
             }
 
+            const previewSvg = window.GiftVisuals ? window.GiftVisuals.getShopPreviewSvg(key) : '';
             el.innerHTML = `
-                <div class="shop-icon theme-${key}-preview"></div>
+                <div class="shop-icon theme-${key}-preview">${previewSvg}</div>
                 <div class="shop-info">
                     <h3>${theme.name}</h3>
                     <p>${theme.desc}</p>
@@ -390,185 +396,8 @@ if (!Shop.themes[currentTheme] || !unlockedThemes[currentTheme]) {
     currentTheme = 'standard';
 }
 
-// Particle System (Snow, Bubbles, Neon Rain)
-class ParticleSystem {
-    constructor(container) {
-        this.container = container;
-        this.particles = [];
-        this.active = false;
-        this.spawnInterval = null;
-        this.rafId = null;
-        this.lastTime = 0;
-        this.maxParticles = 50;
-        this.config = {
-            type: 'snow', // snow, bubbles, neon
-            symbol: '❄',
-            speedMin: 1,
-            speedMax: 3,
-            sizeMin: 10,
-            sizeMax: 25,
-            directionY: 1, // 1 = down, -1 = up
-            directionX: 0,
-            rotation: 0,
-            wiggle: true
-        };
-    }
-
-    configure(cfg) {
-        this.config = {
-            type: 'snow',
-            symbol: '❄',
-            speedMin: 1,
-            speedMax: 3,
-            sizeMin: 10,
-            sizeMax: 25,
-            directionY: 1,
-            directionX: 0,
-            rotation: 0,
-            wiggle: true,
-            ...cfg
-        };
-        this.clear();
-    }
-
-    start() {
-        if (this.active) return;
-        this.active = true;
-        this.lastTime = performance.now();
-        this.spawnInterval = setInterval(() => this.spawn(), 200);
-        this.rafId = requestAnimationFrame((ts) => this.updateLoop(ts));
-    }
-
-    stop() {
-        this.active = false;
-        if (this.spawnInterval !== null) {
-            clearInterval(this.spawnInterval);
-            this.spawnInterval = null;
-        }
-        if (this.rafId !== null) {
-            cancelAnimationFrame(this.rafId);
-            this.rafId = null;
-        }
-    }
-
-    clear() {
-        this.particles.forEach(p => p.element.remove());
-        this.particles = [];
-    }
-
-    spawn() {
-        if (!this.active || this.particles.length >= this.maxParticles) return;
-
-        const p = document.createElement('div');
-
-        let content = this.config.symbol || '';
-        if (this.config.type === 'snow') {
-            content = Math.random() > 0.5 ? '❅' : '❆';
-        } else if (this.config.type === 'bubbles') {
-            content = '';
-        }
-
-        p.textContent = content;
-        p.className = 'snowflake-js';
-        if (this.config.type === 'bubbles') p.classList.add('bubble');
-        if (this.config.type === 'neon') p.classList.add('neon-rain');
-
-        const size = this.config.sizeMin + Math.random() * (this.config.sizeMax - this.config.sizeMin);
-        let x = Math.random() * window.innerWidth;
-        const speed = this.config.speedMin + Math.random() * (this.config.speedMax - this.config.speedMin);
-
-        let startY = -40;
-        if (this.config.directionY === -1) startY = window.innerHeight + 20;
-
-        if (this.config.directionX !== 0) {
-            x = Math.random() * (window.innerWidth + 200) - 100;
-        }
-
-        let colorStyle = this.config.type === 'neon' ? '#00e5ff' : 'white';
-        let extraStyle = '';
-        let dirX = this.config.directionX || 0;
-        let rot = this.config.rotation || 0;
-
-        if (this.config.type === 'neon') {
-            const neonColors = ['#00fff2', '#ff00ff', '#bc13fe', '#39ff14', '#ffd700'];
-            const randColor = neonColors[Math.floor(Math.random() * neonColors.length)];
-            colorStyle = randColor;
-            extraStyle = `background: linear-gradient(to bottom, transparent, ${randColor}); box-shadow: 0 0 5px ${randColor};`;
-
-            if (Math.random() > 0.5) {
-                dirX = -dirX;
-                rot = -rot;
-            }
-        }
-
-        p.style.cssText = `
-            font-size: ${size}px;
-            opacity: 0.8;
-            color: ${colorStyle};
-            transform: translate3d(${x}px, ${startY}px, 0) rotate(${rot}deg);
-            ${extraStyle}
-        `;
-
-        if (this.config.type === 'bubbles') {
-            p.style.width = `${size}px`;
-            p.style.height = `${size}px`;
-        }
-
-        this.container.appendChild(p);
-
-        this.particles.push({
-            element: p,
-            x: x,
-            y: startY,
-            phase: Math.random() * Math.PI * 2,
-            speed: speed,
-            config: this.config,
-            directionX: dirX,
-            rotation: rot
-        });
-    }
-
-    updateLoop(now) {
-        if (!this.active) return;
-
-        const dt = Math.min(Math.max(now - this.lastTime, 0), 50);
-        this.lastTime = now;
-        const timeScale = dt / 16.67;
-
-        const width = window.innerWidth;
-        const height = window.innerHeight;
-        const t = now / 1000;
-
-        for (let i = this.particles.length - 1; i >= 0; i--) {
-            const p = this.particles[i];
-            p.y += p.speed * p.config.directionY * timeScale;
-
-            const dx = p.directionX !== undefined ? p.directionX : (p.config.directionX || 0);
-            p.x += (p.speed * 1.5) * dx * timeScale;
-
-            let renderX = p.x;
-            if (p.config.wiggle) {
-                renderX += Math.sin(t + p.phase) * (p.config.type === 'bubbles' ? 6 : 2);
-            }
-
-            const rotation = p.rotation !== undefined ? p.rotation : (p.config.rotation || 0);
-            p.element.style.transform = `translate3d(${renderX}px, ${p.y}px, 0) rotate(${rotation}deg)`;
-
-            const offBottom = p.config.directionY === 1 && p.y > height + 40;
-            const offTop = p.config.directionY === -1 && p.y < -50;
-            const offSides = p.x > width + 120 || p.x < -120;
-
-            if (offBottom || offTop || offSides) {
-                p.element.remove();
-                this.particles.splice(i, 1);
-            }
-        }
-
-        this.rafId = requestAnimationFrame((ts) => this.updateLoop(ts));
-    }
-}
-
-let snowSystem;
+// Visual palette cycling so consecutive gifts always contrast nicely
+let boxPaletteCounter = Math.floor(Math.random() * 6);
 
 function isOpen(el) {
     return Boolean(el && !el.classList.contains('hidden'));
@@ -617,6 +446,9 @@ function handleResize() {
 
     worldWidth = newWidth;
     worldHeight = newHeight;
+    if (window.GiftVisuals) {
+        window.GiftVisuals.resize();
+    }
 }
 
 function init() {
@@ -707,6 +539,8 @@ function init() {
 
     resumeBtn.addEventListener('click', () => {
         isPaused = false;
+        physicsAccumulator = 0;
+        lastTime = performance.now();
         pauseMenuModal.classList.add('hidden');
         updateVisualState();
     });
@@ -953,7 +787,9 @@ function init() {
 
     // Initialize visuals, theme, and difficulty (preserving custom slider values)
     updateHighScoreDisplay();
-    snowSystem = new ParticleSystem(christmasBg);
+    if (window.GiftVisuals) {
+        window.GiftVisuals.init();
+    }
     applyTheme(currentTheme);
     applyDifficulty(currentDifficulty, { overwriteSliders: false });
 
@@ -984,6 +820,8 @@ function handleEscapeKey() {
             if (isPaused) {
                 pauseMenuModal.classList.remove('hidden');
             } else {
+                physicsAccumulator = 0;
+                lastTime = performance.now();
                 pauseMenuModal.classList.add('hidden');
             }
         }
@@ -1174,6 +1012,11 @@ function startGame() {
     boxes = [];
     currentBox = null;
     sceneElement.innerHTML = '';
+    if (window.GiftVisuals) {
+        window.GiftVisuals.particles = [];
+        window.GiftVisuals.rings = [];
+        window.GiftVisuals.popups = [];
+    }
     Composite.clear(engine.world);
     Engine.clear(engine);
 
@@ -1185,7 +1028,8 @@ function startGame() {
     // Reset Zoom & Camera
     cameraZoom = 1.0;
     cameraOffsetY = 0;
-    spawnerY = 100;
+    spawnerY = BASE_SPAWNER_Y;
+    physicsAccumulator = 0;
     sceneElement.style.transform = 'scale(1)';
 
     updateVisualState();
@@ -1236,6 +1080,11 @@ function quitGame() {
     boxes = [];
     currentBox = null;
     sceneElement.innerHTML = '';
+    if (window.GiftVisuals) {
+        window.GiftVisuals.particles = [];
+        window.GiftVisuals.rings = [];
+        window.GiftVisuals.popups = [];
+    }
     Composite.clear(engine.world);
     Engine.clear(engine);
 
@@ -1281,8 +1130,10 @@ function spawnBox() {
         isStatic: true,
         label: 'box',
         restitution: boxRestitution,
-        friction: 0.8,
+        friction: 0.85,
         frictionStatic: 1.0,
+        frictionAir: 0.012,
+        slop: 0.02,
         density: 0.005
     });
 
@@ -1311,6 +1162,8 @@ function dropBox() {
     if (!currentBox) return;
 
     Body.setStatic(currentBox, false);
+    Body.setVelocity(currentBox, { x: 0, y: 0 });
+    Body.setAngularVelocity(currentBox, 0);
     Sound.playDrop();
 
     boxes.push(currentBox);
@@ -1331,18 +1184,15 @@ function createDomElement(body, className) {
     div.style.height = `${height}px`;
 
     if (className === 'box') {
-        const colors = ['#d32f2f', '#1976d2', '#388e3c', '#f57c00', '#7b1fa2', '#0097a7'];
-        const randomColor = colors[Math.floor(Math.random() * colors.length)];
-
-        const lightColor = adjustColor(randomColor, 80);
-        const midColor = adjustColor(randomColor, 20);
-        // Use CSS custom properties so theme selectors (e.g. Neon City) can override cleanly
-        div.style.setProperty('--box-bg', `linear-gradient(135deg, ${lightColor}, ${midColor})`);
-        div.style.setProperty('--box-border', adjustColor(randomColor, -20));
-
-        const ribbonColors = ['ribbon-yellow', 'ribbon-white', 'ribbon-gray', 'ribbon-blue', 'ribbon-green', 'ribbon-purple'];
-        const randomRibbon = ribbonColors[Math.floor(Math.random() * ribbonColors.length)];
-        div.classList.add(randomRibbon);
+        if (window.GiftVisuals) {
+            const paletteIdx = boxPaletteCounter++;
+            const patternIdx = Math.floor(Math.random() * 5);
+            window.GiftVisuals.decorateBoxElement(div, paletteIdx, patternIdx);
+        }
+    } else if (className === 'platform') {
+        if (window.GiftVisuals) {
+            window.GiftVisuals.decoratePlatformElement(div);
+        }
     }
 
     sceneElement.appendChild(div);
@@ -1429,7 +1279,12 @@ function update() {
                 Body.setVelocity(currentBox, { x: 0, y: 0 });
             }
 
-            Engine.update(engine, clampedDt);
+            // Step Matter.js with a constant 60Hz delta so Verlet physics never bounces wildly on frame jitter
+            physicsAccumulator = Math.min(physicsAccumulator + clampedDt, FIXED_PHYSICS_DT * 4);
+            while (physicsAccumulator >= FIXED_PHYSICS_DT) {
+                Engine.update(engine, FIXED_PHYSICS_DT);
+                physicsAccumulator -= FIXED_PHYSICS_DT;
+            }
 
             // Check fallen boxes (iterate backwards so removal is safe)
             for (let i = boxes.length - 1; i >= 0; i--) {
@@ -1469,6 +1324,17 @@ function update() {
 
         // Apply Camera Transform
         sceneElement.style.transform = `scale(${cameraZoom}) translateY(${cameraOffsetY}px)`;
+
+        // Render themed canvas backdrop, spawner rig & landing VFX
+        if (window.GiftVisuals) {
+            window.GiftVisuals.render(clampedDt, now, {
+                gameState,
+                currentBox,
+                cameraZoom,
+                cameraOffsetY,
+                worldHeight
+            });
+        }
 
         requestAnimationFrame(update);
     } catch (e) {
@@ -1641,38 +1507,13 @@ function applyTheme(theme) {
     const validTheme = Shop.themes[theme] ? theme : 'standard';
     document.body.setAttribute('data-theme', validTheme);
 
-    if (!snowSystem) return;
+    if (christmasBg) {
+        christmasBg.style.display = 'block';
+    }
 
-    snowSystem.stop();
-    const bgTree = document.getElementById('bg-tree');
-
-    if (validTheme === 'christmas') {
-        christmasBg.style.display = 'block';
-        if (bgTree) bgTree.style.display = 'block';
-        snowSystem.configure({ type: 'snow', directionY: 1, speedMin: 1, speedMax: 3, symbol: null });
-        snowSystem.start();
-    } else if (validTheme === 'underwater') {
-        christmasBg.style.display = 'block';
-        if (bgTree) bgTree.style.display = 'none';
-        snowSystem.configure({ type: 'bubbles', directionY: -1, speedMin: 1, speedMax: 2, symbol: '' });
-        snowSystem.start();
-    } else if (validTheme === 'neon') {
-        christmasBg.style.display = 'block';
-        if (bgTree) bgTree.style.display = 'none';
-        snowSystem.configure({
-            type: 'neon',
-            symbol: '',
-            directionY: 1,
-            directionX: 0.15,
-            speedMin: 6,
-            speedMax: 11,
-            rotation: -10,
-            wiggle: false
-        });
-        snowSystem.start();
-    } else {
-        christmasBg.style.display = 'none';
-        snowSystem.clear();
+    if (window.GiftVisuals) {
+        window.GiftVisuals.setTheme(validTheme);
+        window.GiftVisuals.setAmbientEnabled(true);
     }
 
     currentTheme = validTheme;
@@ -1733,21 +1574,21 @@ function updateCamera(dt) {
         highestY = topBox.position.y - halfH;
     }
 
-    const targetSpawnerY = Math.min(100, highestY - MIN_SPAWN_GAP);
+    const targetSpawnerY = Math.min(BASE_SPAWNER_Y, highestY - MIN_SPAWN_GAP);
     const lerpSpeed = 1 - Math.pow(1 - 0.05, dt / 16.67);
     spawnerY = spawnerY + (targetSpawnerY - spawnerY) * lerpSpeed;
 
-    const visibleTop = spawnerY - 100;
+    const visibleTop = spawnerY - 150;
     const visibleBottom = worldHeight - 20;
     const requiredHeight = visibleBottom - visibleTop;
     const availableHeight = worldHeight;
 
     let targetZoom = Math.max(0.3, Math.min(1.0, availableHeight / requiredHeight));
 
-    // Delay zoom-out until stack height exceeds ~4 boxes
+    // Begin zooming out smoothly as soon as the spawner would otherwise creep into the top HUD
     const platformSurfaceY = worldHeight - 50 - (PLATFORM_HEIGHT / 2);
     const currentStackHeight = platformSurfaceY - highestY;
-    const thresh = boxSize * 4;
+    const thresh = boxSize * 2.5;
 
     if (currentStackHeight < thresh) {
         targetZoom = 1.0;
@@ -1779,6 +1620,17 @@ function checkScore(body, otherBody) {
                 score = newScore;
                 animateScoreUI(oldScore, score);
                 Sound.playScore();
+
+                if (window.GiftVisuals) {
+                    const isPerfect = otherBody.label === 'box' &&
+                        Math.abs(body.position.x - otherBody.position.x) < (body.boxWidth || boxSize) * 0.16;
+                    const halfH = (body.boxHeight || boxSize) / 2;
+                    window.GiftVisuals.triggerBoxLandAnim(body);
+                    window.GiftVisuals.spawnLandingJuice(body.position.x, body.position.y + halfH * 0.85, {
+                        isPerfect,
+                        label: isPerfect ? 'NICE! +1' : '+1'
+                    });
+                }
             }
         }
     }
@@ -1813,7 +1665,7 @@ function animateScoreUI(oldVal, newVal) {
 
 function checkPerformance(fps) {
     if (!perfCheckActive) return;
-    if (!snowSystem || !snowSystem.active) return;
+    if (!window.GiftVisuals || !window.GiftVisuals.ambientEnabled) return;
 
     if (fps < 30) {
         lowFpsStreak++;
@@ -1822,9 +1674,8 @@ function checkPerformance(fps) {
     }
 
     if (lowFpsStreak >= 3) {
-        snowSystem.stop();
-        if (christmasBg) christmasBg.style.display = 'none';
-        showToast('Low performance detected. Snow disabled.');
+        window.GiftVisuals.setAmbientEnabled(false);
+        showToast('Low performance detected. Ambient effects reduced.');
         perfCheckActive = false;
     }
 }
