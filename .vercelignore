@@ -1,8 +1,5 @@
 dist/
-scripts/
 node_modules/
 *.log
 .DS_Store
 firebase-config.example.js
-package.json
-package-lock.json
