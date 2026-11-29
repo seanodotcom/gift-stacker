@@ -22,13 +22,7 @@ html {
 }
 
 /* Theme: Standard */
-/* Theme: Standard */
 [data-theme="standard"] {
-    --bg-gradient-start: #4facfe;
-    --bg-gradient-end: #00f2fe;
-    /* Use a different palette if user thinks it's too close to underwater */
-    /* Let's try a Sunrise/Sunset or Purple/Blue distinct one? */
-    /* Or just a crisp Sky Blue -> White */
     --bg-gradient-start: #89f7fe;
     --bg-gradient-end: #66a6ff;
 }
@@ -67,12 +61,6 @@ html {
     }
 }
 
-
-/* Theme: 8-Bit */
-[data-theme="8bit"] {
-    --bg-gradient-start: #2c3e50;
-    --bg-gradient-end: #000000;
-}
 
 /* Theme: Underwater */
 [data-theme="underwater"] {
@@ -133,13 +121,15 @@ html {
 /* Snowflakes */
 /* JS-driven Snowflake Style */
 .snowflake-js {
-    position: fixed;
+    position: absolute;
+    top: 0;
+    left: 0;
     color: white;
     user-select: none;
     pointer-events: none;
     z-index: 1;
     /* Behind UI, in front of BG */
-    will-change: transform, top, opacity;
+    will-change: transform;
     text-shadow: 0 0 2px rgba(255, 255, 255, 0.8);
 }
 
@@ -174,16 +164,14 @@ html {
     pointer-events: none;
     /* Let clicks pass through to game container if needed, or handle on window */
     transform-origin: top center;
-    transition: transform 0.1s linear;
-    /* Smooth camera movement */
 }
 
 .box {
     position: absolute;
     transform-origin: center center;
     box-sizing: border-box;
-    background-color: #d32f2f;
-    border: 2px solid rgba(0, 0, 0, 0.1);
+    background: var(--box-bg, #d32f2f);
+    border: 2px solid var(--box-border, rgba(0, 0, 0, 0.1));
     display: flex;
     justify-content: center;
     align-items: center;
@@ -208,6 +196,37 @@ html {
     height: 20%;
     background-color: #ffd700;
     box-shadow: 0 0 2px rgba(0, 0, 0, 0.2);
+}
+
+/* Ribbon Color Variants (defined before theme overrides so themes win cleanly) */
+.ribbon-yellow::before,
+.ribbon-yellow::after {
+    background-color: #fbc02d;
+}
+
+.ribbon-white::before,
+.ribbon-white::after {
+    background-color: #ffffff;
+}
+
+.ribbon-gray::before,
+.ribbon-gray::after {
+    background-color: #9e9e9e;
+}
+
+.ribbon-blue::before,
+.ribbon-blue::after {
+    background-color: #2196f3;
+}
+
+.ribbon-green::before,
+.ribbon-green::after {
+    background-color: #4caf50;
+}
+
+.ribbon-purple::before,
+.ribbon-purple::after {
+    background-color: #9c27b0;
 }
 
 .platform {
@@ -238,7 +257,7 @@ html {
 [data-theme="neon"] .box {
     border: 2px solid #00fff2;
     box-shadow: 0 0 10px #00fff2, inset 0 0 20px rgba(0, 255, 242, 0.5);
-    background-color: rgba(20, 20, 20, 0.9);
+    background: rgba(20, 20, 20, 0.9);
     /* Dark semi-transparent */
 }
 
@@ -258,32 +277,6 @@ html {
     background: linear-gradient(to right, #222, #111, #222);
     /* Dark pillar */
 }
-
-/* Theme: 8-Bit REMOVED */
-
-
-[data-theme="8bit"] .platform {
-    border-top: 4px solid #000;
-    background: #7ca1b4;
-    /* Concrete-ish */
-    box-shadow: inset -4px -4px 0px rgba(0, 0, 0, 0.5);
-    background-image:
-        linear-gradient(45deg, #000 25%, transparent 25%, transparent 75%, #000 75%, #000),
-        linear-gradient(45deg, #000 25%, transparent 25%, transparent 75%, #000 75%, #000);
-    background-size: 20px 20px;
-    background-position: 0 0, 10px 10px;
-    opacity: 1 !important;
-}
-
-
-[data-theme="8bit"] .platform::after {
-    background: #444;
-    /* Dark grey pillar */
-    background-image: linear-gradient(90deg, transparent 50%, rgba(0, 0, 0, 0.2) 50%);
-    background-size: 20px 100%;
-}
-
-
 
 /* --- UNDERWATER --- */
 [data-theme="underwater"] .box {
@@ -363,34 +356,6 @@ html {
 /* Leaderboard Sizing */
 #leaderboard-list li {
     transition: transform 0.2s;
-}
-
-#leaderboard-list li:nth-child(1) {
-    transform: scale(1.25);
-    margin-bottom: 10px;
-    font-weight: bold;
-    z-index: 5;
-    background: rgba(255, 215, 0, 0.2);
-    /* Gold tint */
-    border-radius: 8px;
-}
-
-#leaderboard-list li:nth-child(2) {
-    transform: scale(1.15);
-    margin-bottom: 5px;
-    z-index: 4;
-    background: rgba(192, 192, 192, 0.2);
-    /* Silver tint */
-    border-radius: 8px;
-}
-
-#leaderboard-list li:nth-child(3) {
-    transform: scale(1.1);
-    margin-bottom: 5px;
-    z-index: 3;
-    background: rgba(205, 127, 50, 0.2);
-    /* Bronze tint */
-    border-radius: 8px;
 }
 
 
@@ -474,17 +439,6 @@ html {
     background-color: #ffd700;
     z-index: 0;
     box-shadow: 0 0 2px rgba(0, 0, 0, 0.2);
-}
-
-.action-label {
-    margin-top: 5px;
-    font-size: 0.9rem;
-    font-weight: bold;
-    color: #8B0000;
-    /* Dark Red */
-    text-transform: uppercase;
-    font-family: 'Chewy', cursive;
-    letter-spacing: 1px;
 }
 
 .score-label {
@@ -674,25 +628,6 @@ html {
 }
 
 /* Game Over Screen Layout Updates */
-#game-over-screen {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    text-align: center;
-    z-index: 20;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 15px;
-    background: rgba(255, 255, 255, 0.90);
-    /* Reduced opacity */
-    padding: 20px;
-    border-radius: 20px;
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
-    min-width: 225px;
-}
-
 #game-over-screen .actions {
     display: flex;
     justify-content: center;
@@ -702,7 +637,7 @@ html {
 }
 
 #game-over-screen p {
-    margin: 10px 0;
+    margin: 0;
     font-size: 1.2rem;
     color: #333;
 }
@@ -740,13 +675,6 @@ html {
     gap: 5px;
 }
 
-.action-label {
-    font-size: 0.8rem;
-    color: #555;
-    font-weight: bold;
-    text-transform: uppercase;
-}
-
 
 h1 {
     color: #c62828;
@@ -767,6 +695,11 @@ button {
     box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2);
 }
 
+:where(button, input, textarea):focus-visible {
+    outline: 3px solid #1565c0;
+    outline-offset: 2px;
+}
+
 /* Button Helper Classes */
 .high-score-container {
     display: flex;
@@ -774,12 +707,6 @@ button {
     justify-content: center;
     gap: 10px;
     margin-top: 15px;
-}
-
-#game-over-screen p {
-    margin: 0;
-    font-size: 1.2rem;
-    color: #333;
 }
 
 .reset-link-btn {
@@ -1126,22 +1053,6 @@ button {
     line-height: 1.4;
 }
 
-/* New Ribbon Colors */
-.ribbon-blue::before,
-.ribbon-blue::after {
-    background-color: #2196f3 !important;
-}
-
-.ribbon-green::before,
-.ribbon-green::after {
-    background-color: #4caf50 !important;
-}
-
-.ribbon-purple::before,
-.ribbon-purple::after {
-    background-color: #9c27b0 !important;
-}
-
 /* Override hidden with !important to ensure functionality */
 #start-screen {
     position: absolute;
@@ -1180,51 +1091,6 @@ button {
     letter-spacing: 0;
 }
 
-.start-actions {
-    display: flex;
-    align-items: center;
-    gap: 15px;
-    width: 100%;
-    justify-content: center;
-}
-
-.icon-btn-settings {
-    background: #757575;
-    /* Neutral Gear Color */
-    color: white;
-    width: 50px;
-    height: 50px;
-    border-radius: 50%;
-    padding: 0;
-    font-size: 1.5rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border: none;
-    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2);
-    cursor: pointer;
-    transition: transform 0.2s, background 0.2s;
-}
-
-.icon-btn-settings:hover {
-    background: #616161;
-    transform: rotate(90deg);
-    /* Subtle rotation on hover */
-}
-
-/* Constants rotation animation for the gear when idle? No, user asked for "slowly, subtly rotates" */
-/* Let's make it always rotate very slowly */
-/* No spin animation */
-.icon-btn-settings {
-    animation: none;
-}
-
-.icon-btn-settings:hover {
-    animation-play-state: paused;
-    /* Pause on hover to interact? or speed up? User said "subtly rotates". Let's keep it spinning. */
-    background: #616161;
-}
-
 .icon-btn-small {
     background: #1976d2;
     /* distinct blue for navigation */
@@ -1255,37 +1121,6 @@ button:hover {
 
 button:active {
     transform: scale(0.95);
-}
-
-/* Ribbon Colors */
-.ribbon-yellow::before,
-.ribbon-yellow::after {
-    background-color: #fbc02d;
-}
-
-.ribbon-white::before,
-.ribbon-white::after {
-    background-color: #ffffff;
-}
-
-.ribbon-gray::before,
-.ribbon-gray::after {
-    background-color: #9e9e9e;
-}
-
-.ribbon-blue::before,
-.ribbon-blue::after {
-    background-color: #2196f3;
-}
-
-.ribbon-green::before,
-.ribbon-green::after {
-    background-color: #4caf50;
-}
-
-.ribbon-purple::before,
-.ribbon-purple::after {
-    background-color: #9c27b0;
 }
 
 /* FPS Counter */
@@ -1324,33 +1159,6 @@ button:active {
     }
 }
 
-#toast {
-    position: fixed;
-    /* Fixed so it stays on screen */
-    top: 20%;
-    /* Show near top-middle */
-    bottom: auto;
-    /* Prevent stretching */
-    left: 50%;
-    transform: translateX(-50%);
-    background: rgba(0, 0, 0, 0.85);
-    /* Slightly darker */
-    color: white;
-    padding: 12px 24px;
-    border-radius: 25px;
-    font-size: 1rem;
-    z-index: 2000;
-    /* High z-index */
-    opacity: 0;
-    transition: opacity 0.5s ease;
-    pointer-events: none;
-    text-align: center;
-    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4);
-    width: max-content;
-    max-width: 80vw;
-    height: auto;
-}
-
 #debug-stats {
     position: fixed;
     bottom: 10px;
@@ -1366,10 +1174,6 @@ button:active {
     pointer-events: none;
     z-index: 10000;
     white-space: pre;
-}
-
-#toast.show {
-    opacity: 1;
 }
 
 /* Timer Bar */
@@ -1428,10 +1232,6 @@ body.ui-hidden #fps-counter {
 }
 
 
-
-#toast.show {
-    opacity: 1;
-}
 
 /* Ensure transition back to normal is smooth too */
 #scene,
@@ -1582,9 +1382,10 @@ h3 {
     font-family: 'Outfit', sans-serif;
 }
 
-#player-name-input:focus {
-    outline: none;
+#player-name-input:focus-visible {
     border-color: #d32f2f;
+    outline: 3px solid #d32f2f;
+    outline-offset: 2px;
 }
 
 /* Shop Modal Styles */
@@ -1691,12 +1492,6 @@ h3 {
     border: 2px solid #00fff2;
 }
 
-.theme-8bit-preview {
-    background: linear-gradient(135deg, #333, #777);
-    image-rendering: pixelated;
-}
-
-/* Placeholder for pixel art */
 .theme-underwater-preview {
     background: linear-gradient(180deg, #0288d1, #01579b);
 }
@@ -1795,13 +1590,6 @@ h3 {
 }
 
 
-
-.shop-btn.disabled {
-    background: #ccc;
-    cursor: not-allowed;
-    transform: none;
-    box-shadow: none;
-}
 
 /* UI Polish v0.6 */
 .start-actions {
