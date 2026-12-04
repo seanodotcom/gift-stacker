@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Chewy&family=Outfit:wght@300;400;500;700&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=1.0">
+    <link rel="stylesheet" href="style.css?v=0.11-3">
     <link rel="icon" href="logo.png" type="image/png">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
@@ -112,7 +112,7 @@
 
         </div>
 
-        <div class="version-info"><span id="version-text">v0.10</span> by Sean O</div>
+        <div class="version-info"><span id="version-text">v0.11</span> by Sean O</div>
     </div>
 
     <div id="toast" class="hidden" role="status" aria-live="polite"></div>
@@ -128,7 +128,7 @@
         </div>
 
         <button id="quit-game-btn" class="secondary-btn">Quit Game</button>
-        <button id="release-notes-btn" class="text-link">ℹ️ Gift Stacker v0.10</button>
+        <button id="release-notes-btn" class="text-link">ℹ️ Gift Stacker v0.11</button>
     </div>
 
     <!-- Quit Confirmation Modal -->
@@ -152,8 +152,16 @@
 
     <!-- Release Notes Modal -->
     <div id="release-notes-modal" class="modal hidden" role="dialog" aria-modal="true">
-        <h2>Release Notes v0.10</h2>
+        <h2>Release Notes v0.11</h2>
         <div class="scroll-content">
+            <h3>v0.11</h3>
+            <ul>
+                <li><strong>Platform:</strong> Desktop platforms are capped at about 3⅓ standard gift widths, matching the standard mobile platform.</li>
+                <li><strong>Themes:</strong> Open the Gift Shop after collecting your first-game bonus. Jungle Nights, Sky Circus, and Like Clockwork have their own Premium section.</li>
+                <li><strong>Drop timer:</strong> The held gift pulses when the drop timer turns red.</li>
+                <li><strong>Start screen:</strong> More space around the divider between the action rows.</li>
+            </ul>
+            <hr>
             <h3>v0.10 - The "Visual Overhaul" Update ✨</h3>
             <ul>
                 <li>🎨 <strong>Visuals Engine:</strong> New illustrated themed backdrops, ambient weather, spawner crane/rig, drop sightlines, and impact juice particles.</li>
@@ -263,13 +271,17 @@
     </div>
 
     <!-- Shop Modal -->
-    <div id="shop-modal" class="modal hidden" role="dialog" aria-modal="true">
-        <h2>🎁 Gift Shop</h2>
+    <div id="shop-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="shop-title">
+        <h2 id="shop-title">🎁 Gift Shop</h2>
         <div class="shop-header">
             <span>🍪 You have <span id="shop-bank-display">0</span> cookies</span>
         </div>
         <div id="shop-items-container">
-            <!-- Populated by JS -->
+            <div id="shop-standard-items" class="shop-grid"></div>
+            <section class="shop-premium-section" aria-labelledby="shop-premium-title">
+                <h3 id="shop-premium-title">Premium</h3>
+                <div id="shop-premium-items" class="shop-grid"></div>
+            </section>
         </div>
         <button id="close-shop-btn">Close</button>
     </div>
@@ -370,6 +382,9 @@
             </button>
             <button id="restart-btn">Play Again</button>
         </div>
+        <button id="game-over-shop-btn" class="text-link shop-themes-link hidden" type="button">
+            Shop Themes <span id="game-over-shop-dot" class="notification-dot" aria-hidden="true"></span>
+        </button>
         <div class="high-score-container">
             <p id="game-over-high-score">High Score: 0</p>
             <button id="reset-score-btn" class="reset-link-btn">Reset</button>
@@ -434,8 +449,8 @@
         </div>
     </div>
 
-    <script src="visuals.js?v=1.1"></script>
-    <script src="game.js?v=1.1"></script>
+    <script src="visuals.js?v=1.2"></script>
+    <script src="game.js?v=0.11-2"></script>
 </body>
 
 </html>

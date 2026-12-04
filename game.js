@@ -10,7 +10,10 @@ const DEFAULT_THEMES = {
     christmas: false,
     standard: true, // Default unlocked
     neon: false,
-    underwater: false
+    underwater: false,
+    jungle: false,
+    circus: false,
+    clockwork: false
 };
 
 function loadFloat(key, fallback) {
@@ -82,8 +85,10 @@ let currentTheme = localStorage.getItem('giftStackerTheme') || 'standard';
 let lives = defaultPreset.lives;
 let maxLives = defaultPreset.lives;
 let platformWidthPct = defaultPreset.widthPct;
-let boxSize = 60;
-let platformWidth = 500;
+const MIN_BOX_SIZE = 60;
+const MIN_PLATFORM_WIDTH = 200;
+const MAX_PLATFORM_GIFT_WIDTHS = MIN_PLATFORM_WIDTH / MIN_BOX_SIZE;
+let boxSize = MIN_BOX_SIZE;
 const PLATFORM_HEIGHT = 20;
 let worldWidth = window.innerWidth;
 let worldHeight = window.innerHeight;
@@ -231,10 +236,13 @@ const cancelHardResetBtn = document.getElementById('cancel-hard-reset-btn');
 
 // Shop Elements
 const shopBtn = document.getElementById('shop-btn');
+const gameOverShopBtn = document.getElementById('game-over-shop-btn');
+const gameOverShopDot = document.getElementById('game-over-shop-dot');
 const shopModal = document.getElementById('shop-modal');
 const closeShopBtn = document.getElementById('close-shop-btn');
 const shopBankDisplay = document.getElementById('shop-bank-display');
-const shopItemsContainer = document.getElementById('shop-items-container');
+const shopStandardItems = document.getElementById('shop-standard-items');
+const shopPremiumItems = document.getElementById('shop-premium-items');
 
 // Settings Elements
 const settingsBtn = document.getElementById('settings-btn');
@@ -298,20 +306,37 @@ const Shop = {
         standard: { name: 'Standard', price: 0, desc: 'Cozy Papercraft' },
         christmas: { name: 'Christmas', price: 25, desc: 'Cartoon Holiday' },
         neon: { name: 'Neon City', price: 100, desc: '3D Synthwave' },
-        underwater: { name: 'Underwater', price: 100, desc: 'Deep Sea Craft' }
+        underwater: { name: 'Underwater', price: 100, desc: 'Deep Sea Craft' },
+        jungle: { name: 'Jungle Nights', price: 250, desc: 'Moonlit Jungle', premium: true },
+        circus: { name: 'Sky Circus', price: 250, desc: 'Carnival in the Clouds', premium: true },
+        clockwork: { name: 'Like Clockwork', price: 250, desc: 'Brass & Gears', premium: true }
     },
 
     open: function () {
         if (!shopModal) return;
         shopModal.classList.remove('hidden');
         startScreen.classList.add('hidden');
+        gameOverScreen.classList.add('hidden');
         this.updateUI();
+        updateVisualState();
+        closeShopBtn.focus();
+    },
+
+    close: function () {
+        shopModal.classList.add('hidden');
+        if (gameState === 'GAMEOVER') {
+            showGameOverOverlay();
+            gameOverShopBtn.focus();
+        } else {
+            startScreen.classList.remove('hidden');
+            shopBtn.focus();
+        }
         updateVisualState();
     },
 
     updateUI: function () {
-        if (!shopItemsContainer) return;
-        shopItemsContainer.innerHTML = '';
+        shopStandardItems.replaceChildren();
+        shopPremiumItems.replaceChildren();
         shopBankDisplay.innerText = totalScoreBank;
 
         Object.keys(this.themes).forEach(key => {
@@ -325,30 +350,32 @@ const Shop = {
             let actionHtml = '';
 
             if (isEquipped) {
-                actionHtml = `<div class="shop-action-row center"><button class="shop-btn disabled" disabled>Equipped</button></div>`;
+                actionHtml = `<div class="shop-action-row center"><button class="shop-btn disabled" aria-label="${theme.name} equipped" disabled>Equipped</button></div>`;
             } else if (isUnlocked) {
-                actionHtml = `<div class="shop-action-row center"><button class="shop-btn equip-btn" onclick="Shop.equip('${key}')">Equip</button></div>`;
+                actionHtml = `<div class="shop-action-row center"><button class="shop-btn equip-btn" aria-label="Equip ${theme.name}" onclick="Shop.equip('${key}')">Equip</button></div>`;
             } else {
                 const canBuy = totalScoreBank >= theme.price;
                 const btnClass = canBuy ? 'buy-btn' : 'disabled';
                 actionHtml = `
                     <div class="shop-action-row">
                         <div class="shop-price">🍪 ${theme.price}</div>
-                        <button class="shop-btn ${btnClass}" ${canBuy ? '' : 'disabled'} onclick="Shop.buy('${key}')">Buy</button>
+                        <button class="shop-btn ${btnClass}" aria-label="Buy ${theme.name} for ${theme.price} cookies" ${canBuy ? '' : 'disabled'} onclick="Shop.buy('${key}')">Buy</button>
                     </div>
                 `;
             }
 
             const previewSvg = window.GiftVisuals ? window.GiftVisuals.getShopPreviewSvg(key) : '';
+            const heading = theme.premium ? 'h4' : 'h3';
             el.innerHTML = `
                 <div class="shop-icon theme-${key}-preview">${previewSvg}</div>
                 <div class="shop-info">
-                    <h3>${theme.name}</h3>
+                    <${heading}>${theme.name}</${heading}>
                     <p>${theme.desc}</p>
                     ${actionHtml}
                 </div>
             `;
-            shopItemsContainer.appendChild(el);
+            const items = theme.premium ? shopPremiumItems : shopStandardItems;
+            items.appendChild(el);
         });
     },
 
@@ -369,6 +396,9 @@ const Shop = {
                 if (key === 'neon') colors = ['#0f0c29', '#3b0066', '#00fff2', '#ff00de'];
                 else if (key === 'underwater') colors = ['#0288d1', '#01579b', '#4fc3f7'];
                 else if (key === 'christmas') colors = ['#c62828', '#2e7d32', '#ffd700', '#ffffff'];
+                else if (key === 'jungle') colors = ['#326951', '#a7d2a5', '#fdcf67', '#94bddb'];
+                else if (key === 'circus') colors = ['#d85255', '#f6c46a', '#fcf0d4', '#7dbccc'];
+                else if (key === 'clockwork') colors = ['#7b4a2b', '#bc8652', '#eccb8a', '#83a79a'];
 
                 confetti({
                     particleCount: 150,
@@ -581,11 +611,8 @@ function init() {
         welcomeAckBtn.addEventListener('click', () => {
             welcomeModal.classList.add('hidden');
 
-            setTimeout(() => {
-                showToast("Check out the Christmas Theme in the Shop! 🎄");
-            }, 300);
-
             if (gameState === 'GAMEOVER') {
+                gameOverShopBtn.classList.remove('hidden');
                 const isGlobalHighScore = window.Leaderboard && window.Leaderboard.qualifiesForLeaderboard(score);
                 if (isGlobalHighScore) {
                     submitScoreModal.classList.remove('hidden');
@@ -603,12 +630,13 @@ function init() {
         shopBtn.addEventListener('click', () => Shop.open());
     }
 
+    gameOverShopBtn.addEventListener('click', () => {
+        gameOverShopDot.classList.add('hidden');
+        Shop.open();
+    });
+
     if (closeShopBtn) {
-        closeShopBtn.addEventListener('click', () => {
-            shopModal.classList.add('hidden');
-            startScreen.classList.remove('hidden');
-            updateVisualState();
-        });
+        closeShopBtn.addEventListener('click', () => Shop.close());
     }
 
     // Leaderboard Listeners
@@ -827,7 +855,9 @@ function handleEscapeKey() {
         }
         updateVisualState();
     } else if (gameState === 'GAMEOVER') {
-        if (isOpen(resetScoreModal)) {
+        if (isOpen(shopModal)) {
+            Shop.close();
+        } else if (isOpen(resetScoreModal)) {
             resetScoreModal.classList.add('hidden');
             updateVisualState();
         } else if (isOpen(shareModal)) {
@@ -850,8 +880,8 @@ function handleEscapeKey() {
             settingsModal.classList.add('hidden');
             startScreen.classList.remove('hidden');
         } else if (isOpen(shopModal)) {
-            shopModal.classList.add('hidden');
-            startScreen.classList.remove('hidden');
+            Shop.close();
+            return;
         } else if (isOpen(shareModal)) {
             shareModal.classList.add('hidden');
         } else if (isOpen(leaderboardModal)) {
@@ -1023,6 +1053,7 @@ function startGame() {
     startScreen.classList.add('hidden');
     gameOverScreen.classList.add('hidden');
     gameOverScreen.style.display = '';
+    gameOverShopBtn.classList.add('hidden');
     newRecordMsg.classList.add('hidden');
 
     // Reset Zoom & Camera
@@ -1047,8 +1078,11 @@ function startGame() {
 
     worldWidth = window.innerWidth;
     worldHeight = window.innerHeight;
-    platformWidth = Math.max(worldWidth * platformWidthPct, 200);
-    boxSize = Math.min(Math.max(worldWidth * 0.15, 60), 120);
+    boxSize = Math.min(Math.max(worldWidth * 0.15, MIN_BOX_SIZE), 120);
+    const platformWidth = Math.min(
+        Math.max(worldWidth * platformWidthPct, MIN_PLATFORM_WIDTH),
+        boxSize * MAX_PLATFORM_GIFT_WIDTHS
+    );
 
     // Create Platform
     platform = Bodies.rectangle(worldWidth / 2, worldHeight - 50, platformWidth, PLATFORM_HEIGHT, {
@@ -1161,6 +1195,7 @@ function spawnBox() {
 function dropBox() {
     if (!currentBox) return;
 
+    currentBox.render.element.classList.remove('drop-timer-danger');
     Body.setStatic(currentBox, false);
     Body.setVelocity(currentBox, { x: 0, y: 0 });
     Body.setAngularVelocity(currentBox, 0);
@@ -1251,6 +1286,7 @@ function update() {
 
                     if (pct < 20) {
                         timerBar.className = 'danger';
+                        currentBox.render.element.classList.add('drop-timer-danger');
                     } else if (pct < 50) {
                         timerBar.className = 'warning';
                     } else {

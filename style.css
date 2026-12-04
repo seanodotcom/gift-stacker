@@ -191,6 +191,16 @@ html {
     will-change: transform;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+    body:not(.bg-blurred) .box.drop-timer-danger {
+        animation: gift-timer-flash 0.75s ease-in-out infinite;
+    }
+}
+
+@keyframes gift-timer-flash {
+    50% { opacity: 0.35; }
+}
+
 .box-visual {
     position: relative;
     width: 100%;
@@ -1261,7 +1271,7 @@ button:active:not(:disabled) {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 16px;
+    gap: 22px;
     width: 100%;
     margin-top: 6px;
 }
@@ -1283,7 +1293,7 @@ button:active:not(:disabled) {
     justify-content: center;
     gap: 20px;
     width: 100%;
-    padding-top: 6px;
+    padding-block-start: 16px;
     border-top: 1px solid var(--surface-border);
 }
 
@@ -1401,13 +1411,33 @@ button:active:not(:disabled) {
 }
 
 #shop-items-container {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
     width: 100%;
     padding: 2px 2px 8px 2px;
     max-height: 64vh;
     overflow-y: auto;
+}
+
+.shop-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.shop-premium-section {
+    margin-top: 16px;
+    padding-top: 10px;
+    border-top: 1px solid var(--surface-border);
+}
+
+#shop-premium-title {
+    margin-bottom: 8px;
+    font-size: 1.2rem;
+}
+
+@media (max-width: 360px) {
+    .shop-grid {
+        grid-template-columns: 1fr;
+    }
 }
 
 .shop-card {
@@ -1480,7 +1510,9 @@ button:active:not(:disabled) {
     gap: 2px;
 }
 
-.shop-info h3 {
+.shop-info :is(h3, h4) {
+    margin: 0 0 4px;
+    font-family: 'Chewy', cursive;
     font-size: 1.2rem;
     color: var(--text-primary);
     letter-spacing: 0.8px;
@@ -1842,6 +1874,28 @@ button:active:not(:disabled) {
     margin-top: 4px;
 }
 
+.shop-themes-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-primary);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.shop-themes-link .notification-dot {
+    position: static;
+    width: 10px;
+    height: 10px;
+    @media (prefers-reduced-motion: no-preference) {
+        animation: shop-themes-pulse 1.6s ease-in-out 3;
+    }
+}
+
+@keyframes shop-themes-pulse {
+    50% { transform: scale(1.35); opacity: 0.65; }
+}
+
 #game-over-screen p {
     margin: 0;
     font-size: 1.05rem;
@@ -2048,3 +2102,142 @@ body.ui-hidden #fps-counter {
     20% { opacity: 1; transform: translate(-50%, -20px) scale(1.2); }
     100% { opacity: 0; transform: translate(-50%, -60px) scale(1); }
 }
+
+/* Premium worlds: palette, parcel craft, and their landing stages. */
+[data-theme="jungle"] {
+    --bg-fallback: #102e28;
+    --surface-bg: rgba(246, 239, 210, .96); --surface-solid: #f6efd2;
+    --surface-subtle: #e6e3bf; --surface-border: #71845a;
+    --surface-shadow: 0 18px 40px rgba(2, 24, 17, .4);
+    --text-primary: #203e30; --text-muted: #53674c; --heading-color: #8a4e2e;
+    --accent-primary: #49784c; --accent-primary-hover: #38643d; --accent-primary-shadow: #24482f;
+    --accent-secondary: #bd8752; --accent-secondary-hover: #9c6b3f;
+    --icon-btn-bg: #e6e3bf; --icon-btn-color: #254c35; --icon-btn-border: #8c9b6d; --focus-ring: #a36a38;
+}
+[data-theme="circus"] {
+    --bg-fallback: #81b9d4;
+    --surface-bg: rgba(255, 246, 222, .97); --surface-solid: #fff6de;
+    --surface-subtle: #f7e7c8; --surface-border: #d4a556;
+    --surface-shadow: 0 18px 40px rgba(65, 82, 99, .28);
+    --text-primary: #493e35; --text-muted: #776355; --heading-color: #a83226;
+    --accent-primary: #be4432; --accent-primary-hover: #9d3126; --accent-primary-shadow: #78291f;
+    --accent-secondary: #457baa; --accent-secondary-hover: #315f8a;
+    --icon-btn-bg: #fff0cd; --icon-btn-color: #a83226; --icon-btn-border: #d4a556; --focus-ring: #a83226;
+}
+[data-theme="clockwork"] {
+    --bg-fallback: #8e795c;
+    --surface-bg: rgba(250, 236, 205, .97); --surface-solid: #faeccd;
+    --surface-subtle: #ead8b3; --surface-border: #ae8245;
+    --surface-shadow: 0 18px 40px rgba(39, 25, 16, .4);
+    --text-primary: #283f37; --text-muted: #71624d; --heading-color: #7d3022;
+    --accent-primary: #285f59; --accent-primary-hover: #1f4d48; --accent-primary-shadow: #183b37;
+    --accent-secondary: #ad792e; --accent-secondary-hover: #8c6022;
+    --icon-btn-bg: #f3e3bf; --icon-btn-color: #654620; --icon-btn-border: #b18b50; --focus-ring: #8b6025;
+}
+
+/* Jungle gifts use leaf-printed paper and narrow, fibrous raffia. */
+[data-theme="jungle"] .box-body {
+    border: 1px solid rgba(20, 47, 26, .6); border-top: 0; border-radius: 0 0 4px 4px;
+    box-shadow: inset -7px 0 0 rgba(15, 32, 18, .15), 0 4px 8px rgba(4, 23, 13, .3);
+}
+[data-theme="jungle"] .box-lid {
+    border: 1px solid rgba(20, 47, 26, .6); border-radius: 4px 4px 2px 2px;
+    box-shadow: inset 0 2px rgba(255, 248, 198, .25), 0 3px 5px rgba(4, 23, 13, .3);
+}
+[data-theme="jungle"] .box-pattern {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 36'%3E%3Cg fill='%23fff4ce' fill-opacity='.64'%3E%3Cpath d='M6 29Q12 15 24 6Q17 19 6 30ZM10 22Q1 21 3 11Q11 13 10 22ZM15 15Q8 12 11 4Q18 8 15 15ZM11 23Q15 15 23 18Q18 25 11 23ZM19 12Q21 5 29 6Q26 13 19 12Z'/%3E%3C/g%3E%3C/svg%3E");
+    background-size: 27px 31px;
+}
+[data-theme="jungle"] .box-ribbon-v, [data-theme="jungle"] .box-lid-ribbon {
+    width: 12%; background: repeating-linear-gradient(90deg, var(--g-rib) 0 3px, var(--g-rib-dark) 3px 4px);
+}
+[data-theme="jungle"] .box-ribbon-h { height: 12%; background: repeating-linear-gradient(0deg, var(--g-rib) 0 3px, var(--g-rib-dark) 3px 4px); }
+[data-theme="jungle"] .box-bow-svg { filter: drop-shadow(0 2px 1px rgba(28, 36, 13, .45)); }
+[data-theme="jungle"] .platform-top {
+    background: linear-gradient(#d9ba83 0 26%, #a97645 28% 46%, #5c3b24 47% 100%);
+    border: 2px solid #4a321f; border-radius: 50% 50% 12px 12px / 35% 35% 12px 12px;
+    box-shadow: inset 0 3px #efdbad, 0 6px 14px rgba(5, 22, 13, .45);
+}
+[data-theme="jungle"] .platform-pillar {
+    width: 78%; left: 11%; border-radius: 0 0 20% 20%;
+    background: repeating-linear-gradient(84deg, #57391f 0 7px, #73502d 8px 13px, #4c301c 14px 18px);
+    box-shadow: inset 0 8px 12px rgba(0, 0, 0, .3);
+}
+
+/* Vintage carnival paper and a striped, gold-edged podium. */
+[data-theme="circus"] .box-body {
+    border: 2px solid color-mix(in srgb, var(--g-dark) 80%, #56362b); border-top: 0;
+    box-shadow: inset -6px 0 rgba(93, 40, 29, .12), 0 3px 5px rgba(65, 53, 39, .25);
+}
+[data-theme="circus"] .box-lid { border: 2px solid var(--g-dark); box-shadow: inset 0 2px rgba(255, 248, 217, .55), 0 3px 3px rgba(65, 53, 39, .22); }
+[data-theme="circus"] .box-pattern {
+    background-image: repeating-conic-gradient(from 45deg, rgba(255, 245, 215, .75) 0 25%, transparent 0 50%);
+    background-size: 30px 30px;
+}
+[data-theme="circus"] .pattern-stripes .box-pattern, [data-theme="circus"] .pattern-gingham .box-pattern {
+    background-image: repeating-linear-gradient(90deg, rgba(255, 245, 215, .8) 0 10px, transparent 10px 20px);
+}
+[data-theme="circus"] .box-ribbon-v, [data-theme="circus"] .box-lid-ribbon { width: 15%; border-inline: 2px solid var(--g-rib-dark); }
+[data-theme="circus"] .box-ribbon-h { height: 14%; border-block: 1px solid var(--g-rib-dark); }
+[data-theme="circus"] .box-bow-svg { filter: drop-shadow(0 2px 1px rgba(84, 41, 24, .5)); }
+[data-theme="circus"] .platform-top {
+    border: 3px solid #a86c25; border-radius: 50% 50% 15px 15px / 35% 35% 15px 15px;
+    background: linear-gradient(#fff1cd 0 26%, #e6b14d 27% 40%, #a93629 41% 100%);
+    box-shadow: inset 0 3px #fff7df, 0 5px 12px rgba(74, 48, 33, .3);
+}
+[data-theme="circus"] .platform-top::after {
+    content: ''; position: absolute; inset: 52% 2% 0; border-radius: 0 0 50% 50%;
+    background: repeating-radial-gradient(ellipse 28px 16px at 28px 0, #fff1d0 0 12px, transparent 13px 56px);
+}
+[data-theme="circus"] .platform-pillar {
+    width: 55%; left: 22.5%; border-inline: 3px solid #9a392a;
+    background: repeating-linear-gradient(90deg, #a93529 0 25px, #f5deb3 25px 50px);
+}
+
+/* Brass fittings and watch-face details on enamel parcels. */
+[data-theme="clockwork"] .box-body {
+    background: linear-gradient(135deg, var(--g-light), var(--g-box) 40%, var(--g-dark));
+    border: 2px solid #49331e; border-top: 0; box-shadow: inset 0 0 0 1px #c2934e, 0 4px 7px rgba(38, 23, 10, .35);
+}
+[data-theme="clockwork"] .box-lid {
+    background: linear-gradient(var(--g-light), var(--g-box)); border: 2px solid #49331e;
+    box-shadow: inset 0 2px #e3bd70, 0 3px 4px rgba(38, 23, 10, .35);
+}
+[data-theme="clockwork"] .box-pattern {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cg fill='none' stroke='%23eac889' opacity='.75'%3E%3Ccircle cx='8' cy='9' r='7' stroke-width='2' stroke-dasharray='3 1'/%3E%3Ccircle cx='8' cy='9' r='5'/%3E%3Cpath d='M8 5v4l3 2'/%3E%3Ccircle cx='26' cy='26' r='5' stroke-width='3' stroke-dasharray='2 1'/%3E%3Ccircle cx='26' cy='26' r='3'/%3E%3C/g%3E%3C/svg%3E");
+    background-size: 34px 34px;
+}
+[data-theme="clockwork"] .box-ribbon-v, [data-theme="clockwork"] .box-lid-ribbon {
+    width: 13%; background: linear-gradient(90deg, var(--g-rib-dark), var(--g-rib) 35% 70%, var(--g-rib-dark));
+}
+[data-theme="clockwork"] .box-ribbon-h { height: 13%; background: linear-gradient(var(--g-rib-dark), var(--g-rib) 35% 70%, var(--g-rib-dark)); }
+[data-theme="clockwork"] .box-bow-svg { filter: drop-shadow(0 2px 1px #49331e); }
+[data-theme="clockwork"] .platform-top {
+    background: linear-gradient(#f9dc92, #c18a36 45%, #6a371f 46%, #522718);
+    border: 2px solid #58391d; border-radius: 4px; box-shadow: inset 0 2px #ffe7a8, 0 6px 12px rgba(37, 22, 9, .4);
+}
+[data-theme="clockwork"] .platform-pillar {
+    width: 76%; left: 12%; border-inline: 5px double #c59648;
+    background: linear-gradient(90deg, #642b1e, #8b3b24 20%, #632b1d 50%, #8b3b24 80%, #642b1e);
+    box-shadow: inset 0 8px 10px rgba(0, 0, 0, .3);
+}
+[data-theme="clockwork"] .platform-porthole {
+    display: block; align-self: flex-start; width: min(45%, 120px); aspect-ratio: 1; margin-top: 4px; border-radius: 50%;
+    border: 7px double #ad7a30; background: radial-gradient(circle, #735229 0 3%, transparent 4%), repeating-conic-gradient(#604a2b 0 2deg, transparent 2deg 30deg), #f3dfb2;
+    box-shadow: 0 0 0 3px #53331b, inset 0 0 0 6px #ead09a;
+}
+
+/* Make the score gift part of each world's palette. */
+[data-theme="jungle"] .gift-score-box .lid { background: #6e914c; }
+[data-theme="jungle"] .gift-score-box .box-body { background: #436b42; }
+[data-theme="circus"] .gift-score-box .lid { background: #c74b36; }
+[data-theme="circus"] .gift-score-box .box-body { background: #aa362b; }
+[data-theme="clockwork"] .gift-score-box .lid { background: #b18543; }
+[data-theme="clockwork"] .gift-score-box .box-body { background: #245954; }
+[data-theme="jungle"] .score-bow-loop, [data-theme="jungle"] .score-bow-knot { fill: #d8bd7e; }
+[data-theme="circus"] .score-bow-loop, [data-theme="circus"] .score-bow-knot { fill: #f6dfab; }
+[data-theme="clockwork"] .score-bow-loop, [data-theme="clockwork"] .score-bow-knot { fill: #e9c981; }
+
+.theme-jungle-preview { background: #173d2e; }
+.theme-circus-preview { background: #86bcd8; }
+.theme-clockwork-preview { background: #b6a07b; }
