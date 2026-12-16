@@ -4,6 +4,10 @@ Gift Stacker is a browser game where you time each drop and stack gifts without 
 
 [Play Gift Stacker](https://gift.seano.fun/)
 
+## v0.11.1
+
+- The held gift stays centered under the claw and drop line when the camera zooms out as the stack grows. Before this fix, some browsers, including Chrome on Android, showed the gift beside the claw once the camera began to follow the stack.
+
 ## v0.11
 
 - The platform is capped at about 3⅓ standard gift widths on desktop, matching the standard mobile ratio.

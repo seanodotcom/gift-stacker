@@ -272,6 +272,17 @@ const gameOverScreen = document.getElementById('game-over-screen');
 const startBtn = document.getElementById('start-btn');
 const restartBtn = document.getElementById('restart-btn');
 const sceneElement = document.getElementById('scene');
+
+// #scene zooms around its own horizontal center (transform-origin: top center). Its width can
+// differ from window.innerWidth (e.g. Android Chrome), so the FX canvas must zoom around this
+// same point or the claw/sightline drift off the held gift once the camera starts zooming out.
+let sceneCenterX = (sceneElement.offsetWidth || window.innerWidth) / 2;
+if (window.ResizeObserver) {
+    new ResizeObserver((entries) => {
+        const w = entries[0].contentRect.width;
+        if (w > 0) sceneCenterX = w / 2;
+    }).observe(sceneElement);
+}
 const scoreElement = document.getElementById('score');
 const gameOverHighScoreElement = document.getElementById('game-over-high-score');
 const finalScoreElement = document.getElementById('final-score');
@@ -1368,6 +1379,7 @@ function update() {
                 currentBox,
                 cameraZoom,
                 cameraOffsetY,
+                sceneCenterX,
                 worldHeight
             });
         }

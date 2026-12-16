@@ -1870,10 +1870,13 @@
                 return;
             }
 
-            // Apply exact same world camera transform as #scene (transform-origin: top center)
-            ctx.translate(this.width / 2, 0);
+            // Apply exact same world camera transform as #scene (transform-origin: top center).
+            // Zoom around #scene's real center, which can differ from innerWidth / 2 on some browsers.
+            const cx = Number.isFinite(state.sceneCenterX) ? state.sceneCenterX : this.width / 2;
+            this.sceneCenterX = cx;
+            ctx.translate(cx, 0);
             ctx.scale(state.cameraZoom, state.cameraZoom);
-            ctx.translate(-this.width / 2, state.cameraOffsetY);
+            ctx.translate(-cx, state.cameraOffsetY);
 
             // 1. Spawner crane/string & drop sightline
             if (state.gameState === 'PLAYING' && state.currentBox && state.currentBox.isStatic) {
@@ -1964,8 +1967,9 @@
             ctx.setLineDash([]);
 
             const zoom = Math.max(0.3, cameraZoom);
+            const cx = Number.isFinite(this.sceneCenterX) ? this.sceneCenterX : this.width / 2;
             const view = { zoom, top: -cameraOffsetY, bottom: this.height / zoom - cameraOffsetY,
-                left: (this.width - this.width / zoom) / 2, right: (this.width + this.width / zoom) / 2 };
+                left: cx - cx / zoom, right: cx + (this.width - cx) / zoom };
             const halfBox = (box.boxWidth || 60) / 2;
             if (this.theme === 'jungle') {
                 drawBirchRig(ctx, x, boxTop, halfBox, view);
