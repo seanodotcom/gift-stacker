@@ -1,8 +1,22 @@
 # Gift Stacker
 
-Gift Stacker is a browser game where you time each drop and stack gifts without letting them fall. Press Space, click, or tap to drop the gift. Each gift still on the stack at the end of a game earns a cookie you can spend on themes.
+Gift Stacker is a browser game where you time each drop and stack gifts without letting them fall. Press Space, click, or tap to drop the gift. Each point you score earns a cookie you can spend on themes.
+
+There are two modes, chosen in **Settings → Mode**:
+
+- **Tower** (default): The platform is just over one gift wide, and one miss ends the game. Your score is the tallest stack you reach. A gift counts once it settles on the stack, so gifts knocked off later don't lower your score.
+- **Classic:** A wide platform and several lives, depending on difficulty. Your score is the number of gifts still standing when the game ends.
+
+Each mode has its own high score and its own leaderboard tab.
 
 [Play Gift Stacker](https://gift.seano.fun/)
+
+## v0.12
+
+- **Tower** is the new default mode. The platform is about 1.2 gifts wide, a single miss ends the game, and your score is the tallest stack of settled gifts you reach.
+- The original game is now **Classic**. Switch between modes in **Settings → Mode**.
+- Each mode keeps its own high score. Your existing high score stays with Classic.
+- The leaderboard has **Tower** and **Classic** tabs. Scores from before v0.12 appear under Classic.
 
 ## v0.11.1
 
@@ -27,6 +41,41 @@ python -m http.server 8793 --bind 0.0.0.0
 Open the [local preview](http://localhost:8793/). The game and theme shop work without Firebase. To use a Firebase leaderboard locally, copy `firebase-config.example.js` to `firebase-config.js` and fill in your Firebase project settings. The generated or local configuration is Git-ignored.
 
 High scores, cookie balances, and theme unlocks are saved in the browser. In a disposable local preview, use **Settings → Reset Data** to clear the saved player and test the first-game reward again.
+
+A local preview uses whichever Firebase project `firebase-config.js` points to. If it points to production, scores you submit locally appear on the live leaderboard.
+
+## Firebase setup
+
+The leaderboard stores every score in the Firestore `scores` collection with `name`, `score`, `mode` (`tower` or `classic`), and a server `timestamp`. Scores saved before v0.12 have no `mode` and are shown under Classic.
+
+The leaderboard needs a composite index on `scores`: `mode` ascending, then `score` descending. Without it, the game logs a warning with a link to create the index and sorts scores in the browser instead.
+
+The Firestore security rules allow anyone to read scores and to create a score that matches what the game sends. Nobody can update or delete scores from the client; use the Firebase console for cleanup.
+
+```
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /scores/{scoreId} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['name', 'score', 'mode', 'timestamp'])
+        && request.resource.data.keys().hasAll(['name', 'score', 'timestamp'])
+        && request.resource.data.name is string
+        && request.resource.data.name.matches('^[A-Za-z0-9 ]{1,12}$')
+        && request.resource.data.score is int
+        && request.resource.data.score > 0
+        && request.resource.data.score <= 500
+        && request.resource.data.timestamp == request.time
+        && (!('mode' in request.resource.data)
+            || request.resource.data.mode in ['tower', 'classic']);
+      allow update, delete: if false;
+    }
+  }
+}
+```
+
+If you add a field to a submitted score, update these rules first, or every submission fails.
 
 ## Production deployment
 
