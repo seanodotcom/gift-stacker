@@ -2143,7 +2143,8 @@
 
             // 1. Spawner crane/string & drop sightline
             if (state.gameState === 'PLAYING' && state.currentBox && state.currentBox.isStatic) {
-                this.drawSpawnerRig(ctx, state.currentBox, state.worldHeight, state.cameraOffsetY, state.cameraZoom, t);
+                this.drawSpawnerRig(ctx, state.currentBox, state.worldHeight, state.cameraOffsetY, state.cameraZoom,
+                    state.guide || 'midline', state.landingY);
             }
 
             // 2. Impact shock rings
@@ -2206,7 +2207,7 @@
             ctx.restore();
         },
 
-        drawSpawnerRig: function (ctx, box, worldHeight, cameraOffsetY, cameraZoom) {
+        drawSpawnerRig: function (ctx, box, worldHeight, cameraOffsetY, cameraZoom, guide, landingY) {
             const x = box.position.x;
             const boxTop = box.position.y - (box.boxHeight || 60) / 2;
             const boxBottom = box.position.y + (box.boxHeight || 60) / 2;
@@ -2215,18 +2216,32 @@
 
             ctx.save();
 
-            // Subtle dashed drop sightline below the gift
+            // Aim guide below the gift: dashed midline, or a ghost outline where it will land
             const illustrated = ILLUSTRATED_THEMES[this.theme];
-            ctx.strokeStyle = illustrated ? illustrated.sightline + 'aa' : this.theme === 'neon'
+            const guideColor = illustrated ? illustrated.sightline + 'aa' : this.theme === 'neon'
                 ? 'rgba(0, 255, 242, 0.25)'
                 : (this.theme === 'standard' ? 'rgba(42, 65, 58, 0.22)' : 'rgba(255, 255, 255, 0.26)');
+            ctx.strokeStyle = guideColor;
             ctx.lineWidth = 2;
             ctx.setLineDash(this.theme === 'clockwork' ? [2, 8] : [6, 8]);
             if (illustrated) ctx.lineCap = 'round';
-            ctx.beginPath();
-            ctx.moveTo(x, boxBottom + 8);
-            ctx.lineTo(x, guideEndY);
-            ctx.stroke();
+            if (guide === 'midline') {
+                ctx.beginPath();
+                ctx.moveTo(x, boxBottom + 8);
+                ctx.lineTo(x, guideEndY);
+                ctx.stroke();
+            } else if (guide === 'outline' && Number.isFinite(landingY)) {
+                const w = box.boxWidth || 60;
+                const h = box.boxHeight || 60;
+                ctx.lineWidth = 2.5;
+                ctx.setLineDash(this.theme === 'clockwork' ? [2, 6] : [7, 6]);
+                ctx.fillStyle = guideColor;
+                ctx.globalAlpha = 0.35;
+                ctx.fillRect(x - w / 2, landingY - h, w, h);
+                ctx.globalAlpha = 1;
+                ctx.strokeRect(x - w / 2, landingY - h, w, h);
+                ctx.lineWidth = 2;
+            }
             ctx.setLineDash([]);
 
             const zoom = Math.max(0.3, cameraZoom);

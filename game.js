@@ -55,18 +55,22 @@ let gameMode = GAME_MODES.includes(savedGameMode) ? savedGameMode : 'tower';
 // Difficulty Presets, per mode
 // widthPct sizes a classic platform from the screen; platformGifts sizes a tower platform from the gift size.
 // sizeVariance is the +/- range applied to each gift side when Randomize Gift Box Sizes is on.
+// guide is the aim aid under the held gift: 'outline' (ghost box where it lands), 'midline', or 'none'.
 const DIFFICULTIES = {
     classic: {
-        easy: { slide: 0.5, drop: 0.8, bounce: 0, lives: 5, widthPct: 0.58, dropTime: null, sizeVariance: 0.05 },
-        standard: { slide: 1.0, drop: 1.0, bounce: 0.0, lives: 3, widthPct: 0.48, dropTime: 11, sizeVariance: 0.10 },
-        hard: { slide: 1.5, drop: 1.4, bounce: 0.12, lives: 1, widthPct: 0.42, dropTime: 7, sizeVariance: 0.20 }
+        easy: { slide: 0.5, drop: 0.8, bounce: 0, lives: 5, widthPct: 0.58, dropTime: null, sizeVariance: 0.05, guide: 'outline' },
+        standard: { slide: 1.0, drop: 1.0, bounce: 0.0, lives: 3, widthPct: 0.48, dropTime: 11, sizeVariance: 0.10, guide: 'midline' },
+        hard: { slide: 1.5, drop: 1.4, bounce: 0.12, lives: 1, widthPct: 0.42, dropTime: 7, sizeVariance: 0.20, guide: 'none' }
     },
     tower: {
-        easy: { slide: 0.5, drop: 0.8, bounce: 0, lives: 1, platformGifts: 1.2, dropTime: null, sizeVariance: 0.03 },
-        standard: { slide: 1.0, drop: 1.0, bounce: 0.0, lives: 1, platformGifts: 1.2, dropTime: 11, sizeVariance: 0.05 },
-        hard: { slide: 1.5, drop: 1.4, bounce: 0.04, lives: 1, platformGifts: 1.2, dropTime: 7, sizeVariance: 0.08 }
+        easy: { slide: 0.5, drop: 0.8, bounce: 0, lives: 1, platformGifts: 1.3, dropTime: null, sizeVariance: 0.03, guide: 'outline' },
+        standard: { slide: 0.8, drop: 0.9, bounce: 0.0, lives: 1, platformGifts: 1.2, dropTime: 11, sizeVariance: 0.05, guide: 'midline' },
+        hard: { slide: 1.2, drop: 1.2, bounce: 0.04, lives: 1, platformGifts: 1.1, dropTime: 7, sizeVariance: 0.08, guide: 'none' }
     }
 };
+const GUIDE_MODES = ['outline', 'midline', 'none'];
+// Tower speeds before the retune, to move players who never customized them onto the new ones.
+const OLD_TOWER_SPEEDS = { standard: { slide: 1.0, drop: 1.0 }, hard: { slide: 1.5, drop: 1.4 } };
 
 function getPreset(mode = gameMode, level = currentDifficulty) {
     const modePresets = DIFFICULTIES[mode] || DIFFICULTIES.tower;
@@ -105,6 +109,15 @@ const defaultPreset = getPreset();
 let slideSpeedMult = loadFloat('giftStackerSlideSpeed', defaultPreset.slide);
 let dropSpeedMult = loadFloat('giftStackerDropSpeed', defaultPreset.drop);
 let restitutionVal = loadFloat('giftStackerBounce', defaultPreset.bounce);
+const savedGuide = localStorage.getItem('giftStackerGuide');
+let guideMode = GUIDE_MODES.includes(savedGuide) ? savedGuide : defaultPreset.guide;
+const oldTowerSpeeds = gameMode === 'tower' && OLD_TOWER_SPEEDS[currentDifficulty];
+if (oldTowerSpeeds && slideSpeedMult === oldTowerSpeeds.slide && dropSpeedMult === oldTowerSpeeds.drop) {
+    slideSpeedMult = defaultPreset.slide;
+    dropSpeedMult = defaultPreset.drop;
+    localStorage.setItem('giftStackerSlideSpeed', slideSpeedMult);
+    localStorage.setItem('giftStackerDropSpeed', dropSpeedMult);
+}
 let randomSizes = localStorage.getItem('giftStackerRandomSizes') !== 'false'; // Default true
 let soundEnabled = localStorage.getItem('giftStackerSound') !== 'false'; // Default true
 let currentTheme = localStorage.getItem('giftStackerTheme') || 'standard';
@@ -295,6 +308,11 @@ const modeBtns = {
     classic: document.getElementById('mode-classic')
 };
 const modeHint = document.getElementById('mode-hint');
+const guideBtns = {
+    outline: document.getElementById('guide-outline'),
+    midline: document.getElementById('guide-midline'),
+    none: document.getElementById('guide-none')
+};
 const resetScoreBtn = document.getElementById('reset-score-btn');
 const christmasBg = document.getElementById('christmas-bg');
 
@@ -733,6 +751,11 @@ function init() {
         });
     });
 
+    Object.keys(guideBtns).forEach(key => {
+        if (!guideBtns[key]) return;
+        guideBtns[key].addEventListener('click', () => setGuideMode(key));
+    });
+
     // Reset High Score Logic (from Game Over screen)
     resetScoreBtn.addEventListener('click', () => {
         resetScoreModal.classList.remove('hidden');
@@ -987,6 +1010,9 @@ function applyDifficulty(level, { overwriteSliders = true } = {}) {
         slideSpeedMult = settings.slide;
         dropSpeedMult = settings.drop;
         restitutionVal = settings.bounce;
+        setGuideMode(settings.guide);
+    } else {
+        setGuideMode(guideMode);
     }
 
     maxLives = settings.lives;
@@ -1011,6 +1037,32 @@ function applyDifficulty(level, { overwriteSliders = true } = {}) {
     if (timerContainer && maxDropTime === null) {
         timerContainer.classList.add('hidden');
     }
+}
+
+function setGuideMode(mode) {
+    guideMode = GUIDE_MODES.includes(mode) ? mode : 'midline';
+    localStorage.setItem('giftStackerGuide', guideMode);
+    Object.keys(guideBtns).forEach(key => {
+        if (guideBtns[key]) guideBtns[key].classList.toggle('active', key === guideMode);
+    });
+}
+
+// Top of the highest settled surface under the held gift's span, for the outline guide.
+// Returns null when nothing is under it (the gift would miss).
+function getLandingSurfaceY(box) {
+    const half = (box.boxWidth || boxSize) / 2;
+    const left = box.position.x - half;
+    const right = box.position.x + half;
+    let top = null;
+    Composite.allBodies(engine.world).forEach(body => {
+        if (body === box || body.isSensor) return;
+        if (body.label === 'box' && body.isFalling) return;
+        if (body.label !== 'box' && body.label !== 'platform') return;
+        const b = body.bounds;
+        if (b.max.x <= left || b.min.x >= right || b.min.y <= box.position.y) return;
+        if (top === null || b.min.y < top) top = b.min.y;
+    });
+    return top;
 }
 
 function loseLife() {
@@ -1456,6 +1508,9 @@ function update() {
                 cameraOffsetY,
                 sceneCenterX,
                 worldHeight,
+                guide: guideMode,
+                landingY: guideMode === 'outline' && currentBox && currentBox.isStatic
+                    ? getLandingSurfaceY(currentBox) : null,
                 altitude: getAltitudeRailState()
             });
         }
