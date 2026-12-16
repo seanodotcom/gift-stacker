@@ -7,3 +7,7 @@ firebase-config.js
 
 # Build Artifacts
 dist/
+
+# Promo video renders
+promo/**/node_modules/
+promo/**/out/
