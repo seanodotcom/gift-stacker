@@ -11,6 +11,12 @@ Each mode has its own high score and its own leaderboard tab.
 
 [Play Gift Stacker](https://gift.seano.fun/)
 
+## v0.13
+
+- **Altitude rail:** In Tower mode, a ruler beside the stack shows its height, a dashed line at your best score, pennants at the Top 10 Tower scores, and milestone stars at 10, 25, 50, 75, 100 and beyond.
+- **Guides:** A new **Settings → Guides** option sets the aim aid under the held gift. **Box Outline** shows a ghost of the gift where it will land, **Midline** is the dashed drop line, and **None** hides both. Choosing a difficulty sets its guide in both modes: Easy uses Box Outline, Standard uses Midline, and Hard uses None.
+- **Tower difficulty:** Standard and Hard are slower. The platform is 1.3 gifts wide on Easy, 1.2 on Standard, and 1.1 on Hard. Players who never changed their speed settings get the new speeds automatically.
+
 ## v0.12
 
 - **Tower** is the new default mode. The platform is about 1.2 gifts wide, a single miss ends the game, and your score is the tallest stack of settled gifts you reach.

@@ -1,6 +1,6 @@
 {
   "name": "gift-stacker",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "A physics-based stacking game",
   "scripts": {
     "build": "node scripts/generate-config.js"
