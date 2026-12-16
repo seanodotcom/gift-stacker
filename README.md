@@ -11,6 +11,10 @@ Each mode has its own high score and its own leaderboard tab.
 
 [Play Gift Stacker](https://gift.seano.fun/)
 
+## v0.14.1
+
+- Balanced vertical spacing on the Game Over card between the score gift box, action buttons, and high score footer.
+
 ## v0.14
 
 - **Tighter horizontal sweep:** The held gift now turns around near the platform and stack instead of traveling all the way to the extreme screen edges, cutting dead travel time while keeping room to overshoot or reach a leaning tower.
