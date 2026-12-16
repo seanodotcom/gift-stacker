@@ -268,6 +268,21 @@
         clockwork: { sightline: '#ad743b', impact: ['#bb7b3e', '#dfb466', '#f9e0a5', '#496662'], particle: 'spark' }
     };
 
+    // Altitude rail colors: ink for ticks and labels, a halo behind text so it reads on any
+    // backdrop, accent for progress and the best line, flag for Top 10 ranks below #3.
+    const RAIL_INKS = {
+        standard: { ink: '#27463c', halo: 'rgba(255, 252, 240, 0.9)', accent: '#c8472f', flag: '#4f7fa6' },
+        christmas: { ink: '#f4f1e6', halo: 'rgba(15, 28, 56, 0.9)', accent: '#ffd166', flag: '#7fc8a9' },
+        neon: { ink: '#c4fbff', halo: 'rgba(12, 6, 32, 0.9)', accent: '#ff4fd8', flag: '#00fff2' },
+        underwater: { ink: '#eef9ff', halo: 'rgba(8, 42, 72, 0.85)', accent: '#ffd166', flag: '#7fe0d0' },
+        jungle: { ink: '#f6e3b8', halo: 'rgba(28, 34, 20, 0.85)', accent: '#eab85c', flag: '#a8c27a' },
+        circus: { ink: '#4a2c2a', halo: 'rgba(255, 246, 225, 0.9)', accent: '#a34d45', flag: '#507daa' },
+        clockwork: { ink: '#3a2a1c', halo: 'rgba(250, 236, 205, 0.9)', accent: '#a5612e', flag: '#496662' }
+    };
+    const RAIL_RANK_COLORS = ['#f2b33d', '#c3ccd6', '#cf8a4f'];
+    const RAIL_MILESTONES = [10, 25, 50, 75, 100, 150, 200, 300, 500];
+    const RAIL_LABEL_STEPS = [1, 2, 5, 10, 25, 50, 100];
+
     function randomSequence(seed) {
         return () => {
             seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
@@ -1241,6 +1256,7 @@
 
             this.updateEntities(dt);
             this.renderBackground(t, state);
+            this.renderAltitudeRail(dt, t, state);
             this.renderWorldFX(t, state);
         },
 
@@ -1853,6 +1869,253 @@
                 ctx.lineWidth = 3;
                 ctx.stroke();
             }
+            ctx.restore();
+        },
+
+        // ============ TOWER ALTITUDE RAIL ============
+        // A ruler beside the stack in Tower mode: a tick per gift, the player's best as a line
+        // across the tower, Top 10 flags and milestone stars. Height N sits N gift sizes above
+        // the platform (gift sizes vary evenly around boxSize). Positions follow the camera, but
+        // text and marks keep a fixed screen size. Drawn on the backdrop canvas, behind the gifts.
+        railState: null,
+
+        renderAltitudeRail: function (dt, t, state) {
+            const alt = state && state.altitude;
+            const ctx = this.bgCtx;
+            if (!alt || !ctx) {
+                this.railState = null;
+                return;
+            }
+            if (!this.railState || alt.score < this.railState.lastScore) {
+                this.railState = { lastScore: 0, shownScore: 0, fade: 0, bursts: [], fitCache: new Map() };
+            }
+            const rs = this.railState;
+            const ink = RAIL_INKS[this.theme] || RAIL_INKS.standard;
+            const motion = !this.reducedMotion;
+
+            // Group the Top 10 by score: [{ score, rank, names }]
+            const groups = [];
+            (alt.flags || []).forEach((entry, index) => {
+                const s = Math.floor(Number(entry.score) || 0);
+                if (s <= 0) return;
+                const last = groups[groups.length - 1];
+                if (last && last.score === s) last.names.push(entry.name);
+                else groups.push({ score: s, rank: index + 1, names: [entry.name] });
+            });
+
+            // Celebrate whatever the stack just climbed past
+            if (alt.score > rs.lastScore) {
+                const from = rs.lastScore;
+                const to = alt.score;
+                if (alt.best > 0 && from <= alt.best && to > alt.best) {
+                    rs.bursts.push({ height: alt.best, kind: 'best', life: 1, decay: 0.8 });
+                }
+                groups.forEach((g) => {
+                    if (from <= g.score && to > g.score) {
+                        rs.bursts.push({ height: g.score, kind: 'flag', life: 1, decay: 1.4, color: RAIL_RANK_COLORS[g.rank - 1] || ink.flag });
+                    }
+                });
+                RAIL_MILESTONES.forEach((m) => {
+                    if (from < m && to >= m) rs.bursts.push({ height: m, kind: 'milestone', life: 1, decay: 1.1 });
+                });
+                rs.lastScore = to;
+            }
+
+            const ease = motion ? 1 - Math.exp(-dt * 9) : 1;
+            rs.shownScore += (alt.score - rs.shownScore) * ease;
+            rs.fade = motion ? Math.min(1, rs.fade + dt * 2.5) : 1;
+            rs.bursts.forEach((b) => { b.life -= dt * b.decay; });
+            rs.bursts = rs.bursts.filter((b) => b.life > 0);
+
+            // Screen-space geometry (#scene scales around top center, then shifts by cameraOffsetY)
+            const zoom = Math.max(0.3, state.cameraZoom);
+            const cx = Number.isFinite(state.sceneCenterX) ? state.sceneCenterX : this.width / 2;
+            const unitPx = alt.unit * zoom;
+            const yAt = (gifts) => (alt.surfaceY - gifts * alt.unit + state.cameraOffsetY) * zoom;
+            const baseY = yAt(0);
+            const railX = Math.max(56, Math.round(cx - alt.platformHalfWidth * zoom - Math.max(30, alt.unit * 0.7 * zoom)));
+            const mirrorX = 2 * cx - railX;
+            const labelX = railX - 9;
+            const maxLabelW = Math.floor((labelX - 6) / 8) * 8;
+            const topVisible = Math.max(0, Math.floor((alt.surfaceY + state.cameraOffsetY) / alt.unit));
+            const onScreen = (y) => y > -12 && y < baseY + 1;
+            // Fade out toward the top edge so the rail doesn't crowd the score badge and timer
+            const RAIL_FADE_TOP = 40;
+            const RAIL_FADE_SPAN = 80;
+            const fadeAt = (y) => Math.max(0, Math.min(1, (y - RAIL_FADE_TOP) / RAIL_FADE_SPAN));
+
+            ctx.save();
+            ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+            ctx.globalAlpha = rs.fade;
+            ctx.lineCap = 'round';
+
+            const fit = (text, font) => {
+                const key = `${font}|${maxLabelW}|${text}`;
+                let out = rs.fitCache.get(key);
+                if (out === undefined) {
+                    if (rs.fitCache.size > 300) rs.fitCache.clear();
+                    ctx.font = font;
+                    out = text;
+                    while (out.length > 1 && ctx.measureText(out).width > maxLabelW) out = out.slice(0, -1);
+                    if (out !== text) out = out.replace(/\s+$/, '') + '…';
+                    rs.fitCache.set(key, out);
+                }
+                return out;
+            };
+            const text = (str, x, y, color, font, align = 'right') => {
+                ctx.font = font;
+                ctx.textAlign = align;
+                ctx.textBaseline = 'middle';
+                ctx.lineJoin = 'round';
+                ctx.lineWidth = 4;
+                ctx.strokeStyle = ink.halo;
+                ctx.strokeText(str, x, y);
+                ctx.fillStyle = color;
+                ctx.fillText(str, x, y);
+            };
+            const stroke = (color, width, x1, y1, x2, y2) => {
+                ctx.strokeStyle = color;
+                ctx.lineWidth = width;
+                ctx.beginPath();
+                ctx.moveTo(x1, y1);
+                ctx.lineTo(x2, y2);
+                ctx.stroke();
+            };
+
+            // Rail and climbed progress, each fading out toward the top edge
+            const progressY = yAt(rs.shownScore);
+            const a = rs.fade;
+            const railTop = RAIL_FADE_TOP;
+            const fadeTo = (color) => {
+                const g = ctx.createLinearGradient(0, railTop, 0, railTop + RAIL_FADE_SPAN);
+                g.addColorStop(0, 'rgba(0, 0, 0, 0)');
+                g.addColorStop(1, color);
+                return g;
+            };
+            if (baseY > railTop) {
+                ctx.globalAlpha = a * 0.75;
+                stroke(fadeTo(ink.halo), 6, railX, baseY, railX, railTop);
+                ctx.globalAlpha = a * 0.55;
+                stroke(fadeTo(ink.ink), 2, railX, baseY, railX, railTop);
+            }
+            ctx.globalAlpha = a;
+            if (rs.shownScore > 0.02 && progressY < baseY) {
+                const topY = Math.max(railTop, progressY);
+                stroke(fadeTo(ink.halo), 8, railX, baseY, railX, topY);
+                stroke(fadeTo(ink.accent), 4, railX, baseY, railX, topY);
+            }
+
+            // Labels claim space top-down by priority; tick numbers give way to anything nearby
+            const taken = [];
+            const claim = (y) => {
+                if (taken.some((ty) => Math.abs(ty - y) < 14)) return false;
+                taken.push(y);
+                return true;
+            };
+
+            // Best line across the tower
+            const best = Math.floor(alt.best || 0);
+            if (best > 0) {
+                const y = yAt(best);
+                if (onScreen(y)) {
+                    const beaten = alt.score > best;
+                    ctx.globalAlpha = a * fadeAt(y) * (beaten ? 0.35 : 0.8);
+                    ctx.setLineDash([7, 7]);
+                    stroke(ink.halo, 4, railX, y, mirrorX, y);
+                    stroke(ink.accent, 2, railX, y, mirrorX, y);
+                    ctx.setLineDash([]);
+                    ctx.globalAlpha = a * fadeAt(y) * (beaten ? 0.55 : 1);
+                    claim(y);
+                    text(fit(`Best ${best}`, "700 13px 'Outfit', sans-serif"), labelX, y, ink.accent, "700 13px 'Outfit', sans-serif");
+                }
+            }
+
+            // Top 10 pennants, pointing at the tower
+            groups.forEach((g) => {
+                const y = yAt(g.score);
+                if (!onScreen(y)) return;
+                const passed = alt.score > g.score;
+                const color = RAIL_RANK_COLORS[g.rank - 1] || ink.flag;
+                ctx.globalAlpha = a * fadeAt(y) * (passed ? 0.45 : 1);
+                stroke(ink.ink, 1.5, railX, y, railX, y - 14);
+                ctx.fillStyle = color;
+                ctx.strokeStyle = ink.ink;
+                ctx.lineWidth = 1.2;
+                ctx.lineJoin = 'round';
+                ctx.beginPath();
+                ctx.moveTo(railX + 1, y - 14);
+                ctx.lineTo(railX + 16, y - 10);
+                ctx.lineTo(railX + 1, y - 6);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+                if (claim(y)) {
+                    const more = g.names.length > 1 ? ` +${g.names.length - 1}` : '';
+                    const font = "700 12px 'Outfit', sans-serif";
+                    text(fit(`#${g.rank} ${g.names[0]}${more}`, font), labelX, y, ink.ink, font);
+                }
+            });
+
+            // Milestone stars, filled once reached
+            RAIL_MILESTONES.forEach((m) => {
+                const y = yAt(m);
+                if (!onScreen(y)) return;
+                const reached = alt.score >= m;
+                const burst = rs.bursts.find((b) => b.kind === 'milestone' && b.height === m);
+                const pop = burst && motion ? 1 + 0.7 * Math.sin(Math.PI * (1 - burst.life)) : 1;
+                ctx.globalAlpha = a * fadeAt(y);
+                drawStar(ctx, railX, y, 5, 7.5 * pop, 3.4 * pop, reached ? '#f2b33d' : ink.halo, ink.ink, 1.4);
+                if (claim(y)) text(`${m}`, labelX, y, ink.ink, "700 13px 'Outfit', sans-serif");
+            });
+
+            // Gift ticks and numbers
+            const minorStep = unitPx >= 7 ? 1 : 5;
+            const labelStep = RAIL_LABEL_STEPS.find((s) => s * unitPx >= 26) || 100;
+            ctx.globalAlpha = a;
+            for (let g = minorStep; g <= topVisible; g += minorStep) {
+                const y = yAt(g);
+                if (!onScreen(y)) continue;
+                const major = g % labelStep === 0;
+                ctx.globalAlpha = a * fadeAt(y) * (major ? 0.9 : 0.5);
+                stroke(ink.ink, major ? 2 : 1.5, railX + 4, y, railX + (major ? 11 : 8), y);
+                if (major && claim(y)) {
+                    ctx.globalAlpha = a * fadeAt(y) * 0.85;
+                    text(`${g}`, labelX, y, ink.ink, "500 12px 'Outfit', sans-serif");
+                }
+            }
+
+            // Climb marker: a bead at the current height
+            ctx.globalAlpha = a * fadeAt(Math.min(baseY, progressY));
+            const beaten = best > 0 && alt.score > best;
+            ctx.fillStyle = beaten ? '#f2b33d' : ink.accent;
+            ctx.strokeStyle = ink.halo;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(railX, Math.min(baseY, progressY), 5.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            // Bursts for passing the best, a flag or a milestone
+            rs.bursts.forEach((b) => {
+                const y = yAt(b.height);
+                const k = 1 - b.life;
+                ctx.globalAlpha = a * fadeAt(y) * Math.max(0, b.life);
+                if (motion) {
+                    ctx.strokeStyle = b.kind === 'flag' ? b.color : (b.kind === 'best' ? ink.accent : '#f2b33d');
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.arc(railX, y, 8 + k * 26, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+                if (b.kind === 'best') {
+                    const font = "400 22px 'Chewy', ui-rounded, system-ui, sans-serif";
+                    ctx.font = font;
+                    const w = ctx.measureText('New best!').width;
+                    const x = Math.max(railX, 8 + w / 2);
+                    text('New best!', x, y - 22 - (motion ? k * 22 : 0), ink.accent, font, 'center');
+                }
+            });
+
             ctx.restore();
         },
 

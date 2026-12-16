@@ -15,6 +15,7 @@ const UNINDEXED_FALLBACK_LIMIT = 300;
 const Leaderboard = {
     minHighScores: {},
     loadedModes: {},
+    topScores: {}, // mode -> [{ name, score }], highest first; Tower draws these as altitude flags
     fetchToken: 0,
 
     normalizeMode: function (mode) {
@@ -129,6 +130,10 @@ const Leaderboard = {
         return this.queryTopScores(safeMode, limit)
             .then((entries) => {
                 this.loadedModes[safeMode] = true;
+                this.topScores[safeMode] = entries.map(entry => ({
+                    name: String(entry.data.name || 'Anonymous'),
+                    score: Number(entry.data.score) || 0
+                }));
                 this.minHighScores[safeMode] = entries.length < limit
                     ? 0
                     : Number(entries[entries.length - 1].data.score) || 0;

@@ -84,6 +84,7 @@ let lastTime = 0;
 let boxes = [];
 let currentBox = null;
 let platform = null;
+let platformHalfWidth = 0;
 let ground = null;
 let gameState = 'START';
 let score = 0;
@@ -1166,6 +1167,7 @@ function startGame() {
         );
 
     // Create Platform
+    platformHalfWidth = platformWidth / 2;
     platform = Bodies.rectangle(worldWidth / 2, worldHeight - 50, platformWidth, PLATFORM_HEIGHT, {
         isStatic: true,
         label: 'platform',
@@ -1453,7 +1455,8 @@ function update() {
                 cameraZoom,
                 cameraOffsetY,
                 sceneCenterX,
-                worldHeight
+                worldHeight,
+                altitude: getAltitudeRailState()
             });
         }
 
@@ -1692,6 +1695,21 @@ function adjustColor(color, amount) {
     return '#' + color.replace(/^#/, '').replace(/../g, c =>
         ('0' + Math.min(255, Math.max(0, parseInt(c, 16) + amount)).toString(16)).slice(-2)
     );
+}
+
+// Tower: data for the altitude rail beside the stack (drawn by GiftVisuals).
+// highScore only changes at game over, so during a run it is the best to beat.
+function getAltitudeRailState() {
+    if (gameMode !== 'tower' || !platform || (gameState !== 'PLAYING' && gameState !== 'GAMEOVER')) return null;
+    const board = window.Leaderboard && window.Leaderboard.topScores;
+    return {
+        surfaceY: worldHeight - 50 - (PLATFORM_HEIGHT / 2),
+        unit: boxSize,
+        platformHalfWidth,
+        score,
+        best: highScore,
+        flags: (board && board.tower) || []
+    };
 }
 
 function updateCamera(dt) {
