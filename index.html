@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Chewy&family=Outfit:wght@300;400;500;700&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=0.11-3">
+    <link rel="stylesheet" href="style.css?v=0.12-1">
     <link rel="icon" href="logo.png" type="image/png">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
@@ -313,6 +313,14 @@
     <div id="settings-modal" class="modal hidden" role="dialog" aria-modal="true">
         <h2>Settings</h2>
         <div class="setting-row">
+            <label>Mode:</label>
+            <div class="toggle-group">
+                <button id="mode-tower" class="toggle-btn active">Tower</button>
+                <button id="mode-classic" class="toggle-btn">Classic</button>
+            </div>
+            <p id="mode-hint" class="setting-hint"></p>
+        </div>
+        <div class="setting-row">
             <label>Difficulty:</label>
             <div class="toggle-group">
                 <button id="diff-easy" class="toggle-btn">Easy</button>
@@ -405,7 +413,7 @@
 
     <!-- Game Scripts -->
     <script src="firebase-config.js?v=0.8.8.2"></script>
-    <script src="leaderboard.js?v=0.9"></script>
+    <script src="leaderboard.js?v=0.12-1"></script>
     <!-- Removed snowSystem.js (legacy) -->
 
     <!-- Leaderboard Modal -->
@@ -414,6 +422,11 @@
         <p style="text-align: center; font-size: 0.9rem; color: #666; margin: -10px 0 15px 0; padding: 0 10px;">
             Check out the high scores from Stackers all over the North Pole... and beyond!
         </p>
+
+        <div class="toggle-group leaderboard-mode-tabs">
+            <button id="lb-mode-tower" class="toggle-btn active">Tower</button>
+            <button id="lb-mode-classic" class="toggle-btn">Classic</button>
+        </div>
 
         <div id="leaderboard-container">
             <ul id="leaderboard-list">
@@ -455,7 +468,7 @@
     </div>
 
     <script src="visuals.js?v=1.3"></script>
-    <script src="game.js?v=0.11-3"></script>
+    <script src="game.js?v=0.12-1"></script>
 </body>
 
 </html>

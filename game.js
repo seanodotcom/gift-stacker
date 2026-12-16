@@ -44,12 +44,39 @@ function loadUnlockedThemes() {
     return { ...DEFAULT_THEMES };
 }
 
-// Difficulty Presets
+// Game Modes
+// tower: platform just over one gift wide, one miss ends the run, score = tallest stack reached.
+// classic: wide platform, several lives, score = gifts still standing at game over.
+const GAME_MODES = ['tower', 'classic'];
+const GAME_MODE_LABELS = { tower: 'Tower', classic: 'Classic' };
+const savedGameMode = localStorage.getItem('giftStackerMode');
+let gameMode = GAME_MODES.includes(savedGameMode) ? savedGameMode : 'tower';
+
+// Difficulty Presets, per mode
+// widthPct sizes a classic platform from the screen; platformGifts sizes a tower platform from the gift size.
+// sizeVariance is the +/- range applied to each gift side when Randomize Gift Box Sizes is on.
 const DIFFICULTIES = {
-    easy: { slide: 0.5, drop: 0.8, bounce: 0, lives: 5, widthPct: 0.58, dropTime: null },
-    standard: { slide: 1.0, drop: 1.0, bounce: 0.0, lives: 3, widthPct: 0.48, dropTime: 11 },
-    hard: { slide: 1.5, drop: 1.4, bounce: 0.12, lives: 1, widthPct: 0.42, dropTime: 7 }
+    classic: {
+        easy: { slide: 0.5, drop: 0.8, bounce: 0, lives: 5, widthPct: 0.58, dropTime: null, sizeVariance: 0.05 },
+        standard: { slide: 1.0, drop: 1.0, bounce: 0.0, lives: 3, widthPct: 0.48, dropTime: 11, sizeVariance: 0.10 },
+        hard: { slide: 1.5, drop: 1.4, bounce: 0.12, lives: 1, widthPct: 0.42, dropTime: 7, sizeVariance: 0.20 }
+    },
+    tower: {
+        easy: { slide: 0.5, drop: 0.8, bounce: 0, lives: 1, platformGifts: 1.2, dropTime: null, sizeVariance: 0.03 },
+        standard: { slide: 1.0, drop: 1.0, bounce: 0.0, lives: 1, platformGifts: 1.2, dropTime: 11, sizeVariance: 0.05 },
+        hard: { slide: 1.5, drop: 1.4, bounce: 0.04, lives: 1, platformGifts: 1.2, dropTime: 7, sizeVariance: 0.08 }
+    }
 };
+
+function getPreset(mode = gameMode, level = currentDifficulty) {
+    const modePresets = DIFFICULTIES[mode] || DIFFICULTIES.tower;
+    return modePresets[level] || modePresets.standard;
+}
+
+function highScoreKey(mode = gameMode) {
+    // Classic keeps the original key so existing players keep their best.
+    return mode === 'classic' ? 'giftStackerHighScore' : 'giftStackerHighScoreTower';
+}
 
 // Game State
 let engine;
@@ -60,7 +87,7 @@ let platform = null;
 let ground = null;
 let gameState = 'START';
 let score = 0;
-let highScore = loadFloat('giftStackerHighScore', 0);
+let highScore = loadFloat(highScoreKey(), 0);
 let totalScoreBank = loadInt('giftStackerTotalBank', 0);
 let unlockedThemes = loadUnlockedThemes();
 
@@ -71,8 +98,8 @@ const BASE_SPAWNER_SPEED = 6.25;
 const BASE_GRAVITY = 1.4;
 
 const savedDifficulty = localStorage.getItem('giftStackerDifficulty');
-let currentDifficulty = DIFFICULTIES[savedDifficulty] ? savedDifficulty : 'standard';
-const defaultPreset = DIFFICULTIES[currentDifficulty];
+let currentDifficulty = DIFFICULTIES.tower[savedDifficulty] ? savedDifficulty : 'standard';
+const defaultPreset = getPreset();
 
 let slideSpeedMult = loadFloat('giftStackerSlideSpeed', defaultPreset.slide);
 let dropSpeedMult = loadFloat('giftStackerDropSpeed', defaultPreset.drop);
@@ -84,7 +111,6 @@ let currentTheme = localStorage.getItem('giftStackerTheme') || 'standard';
 // Lives & Arena Dimensions
 let lives = defaultPreset.lives;
 let maxLives = defaultPreset.lives;
-let platformWidthPct = defaultPreset.widthPct;
 const MIN_BOX_SIZE = 60;
 const MIN_PLATFORM_WIDTH = 200;
 const MAX_PLATFORM_GIFT_WIDTHS = MIN_PLATFORM_WIDTH / MIN_BOX_SIZE;
@@ -263,6 +289,11 @@ const diffBtns = {
     standard: document.getElementById('diff-standard'),
     hard: document.getElementById('diff-hard')
 };
+const modeBtns = {
+    tower: document.getElementById('mode-tower'),
+    classic: document.getElementById('mode-classic')
+};
+const modeHint = document.getElementById('mode-hint');
 const resetScoreBtn = document.getElementById('reset-score-btn');
 const christmasBg = document.getElementById('christmas-bg');
 
@@ -537,7 +568,7 @@ function init() {
         submitScoreBtn.disabled = true;
         localStorage.setItem('giftStackerPlayerName', safeName);
 
-        Leaderboard.submitScore(safeName, score)
+        Leaderboard.submitScore(safeName, score, gameMode)
             .then(() => {
                 lastSubmittedScore = score;
                 leaderboardShareBtn.classList.remove('hidden');
@@ -624,7 +655,7 @@ function init() {
 
             if (gameState === 'GAMEOVER') {
                 gameOverShopBtn.classList.remove('hidden');
-                const isGlobalHighScore = window.Leaderboard && window.Leaderboard.qualifiesForLeaderboard(score);
+                const isGlobalHighScore = window.Leaderboard && window.Leaderboard.qualifiesForLeaderboard(score, gameMode);
                 if (isGlobalHighScore) {
                     submitScoreModal.classList.remove('hidden');
                     setTimeout(() => playerNameInput.focus(), 100);
@@ -657,9 +688,14 @@ function init() {
             startScreen.classList.add('hidden');
             leaderboardShareBtn.classList.add('hidden');
             updateVisualState();
-            Leaderboard.fetchLeaderboard();
+            Leaderboard.fetchLeaderboard({ mode: gameMode });
         });
     }
+
+    ['tower', 'classic'].forEach(mode => {
+        const tab = document.getElementById(`lb-mode-${mode}`);
+        if (tab) tab.addEventListener('click', () => Leaderboard.fetchLeaderboard({ mode }));
+    });
 
     if (closeLeaderboardBtn) {
         closeLeaderboardBtn.addEventListener('click', () => {
@@ -688,6 +724,14 @@ function init() {
         });
     });
 
+    Object.keys(modeBtns).forEach(key => {
+        if (!modeBtns[key]) return;
+        modeBtns[key].addEventListener('click', () => {
+            applyGameMode(key, { overwriteSliders: true });
+            updateSettingsUI();
+        });
+    });
+
     // Reset High Score Logic (from Game Over screen)
     resetScoreBtn.addEventListener('click', () => {
         resetScoreModal.classList.remove('hidden');
@@ -696,7 +740,7 @@ function init() {
 
     confirmResetBtn.addEventListener('click', () => {
         highScore = 0;
-        localStorage.setItem('giftStackerHighScore', 0);
+        localStorage.setItem(highScoreKey(), 0);
         updateHighScoreDisplay();
         resetScoreModal.classList.add('hidden');
         updateVisualState();
@@ -830,15 +874,18 @@ function init() {
         window.GiftVisuals.init();
     }
     applyTheme(currentTheme);
-    applyDifficulty(currentDifficulty, { overwriteSliders: false });
+    if (savedGameMode === null) {
+        // First load since game modes were added: start in Tower with its own difficulty tuning.
+        applyGameMode(gameMode, { overwriteSliders: true });
+        localStorage.setItem('giftStackerSlideSpeed', slideSpeedMult);
+        localStorage.setItem('giftStackerDropSpeed', dropSpeedMult);
+        localStorage.setItem('giftStackerBounce', restitutionVal);
+    } else {
+        applyGameMode(gameMode, { overwriteSliders: false });
+    }
 
     // Initialize AudioContext on first click
     document.addEventListener('click', () => Sound.init(), { once: true });
-
-    // Fetch Top 10 so minHighScore is ready
-    if (window.Leaderboard) {
-        window.Leaderboard.fetchLeaderboard();
-    }
 
     updateVisualState();
     lastTime = performance.now();
@@ -909,10 +956,31 @@ function showGameOverOverlay() {
     if (restartBtn) restartBtn.disabled = false;
 }
 
+function applyGameMode(mode, { overwriteSliders = true } = {}) {
+    gameMode = GAME_MODES.includes(mode) ? mode : 'tower';
+    localStorage.setItem('giftStackerMode', gameMode);
+
+    Object.keys(modeBtns).forEach(key => {
+        if (modeBtns[key]) {
+            modeBtns[key].classList.toggle('active', key === gameMode);
+        }
+    });
+
+    highScore = loadFloat(highScoreKey(), 0);
+    updateHighScoreDisplay();
+
+    applyDifficulty(currentDifficulty, { overwriteSliders });
+
+    // Fetch this mode's Top 10 so its qualifying score is ready by game over
+    if (window.Leaderboard) {
+        window.Leaderboard.fetchLeaderboard({ mode: gameMode });
+    }
+}
+
 function applyDifficulty(level, { overwriteSliders = true } = {}) {
-    const validLevel = DIFFICULTIES[level] ? level : 'standard';
+    const validLevel = DIFFICULTIES.tower[level] ? level : 'standard';
     currentDifficulty = validLevel;
-    const settings = DIFFICULTIES[validLevel];
+    const settings = getPreset(gameMode, validLevel);
 
     if (overwriteSliders) {
         slideSpeedMult = settings.slide;
@@ -921,7 +989,6 @@ function applyDifficulty(level, { overwriteSliders = true } = {}) {
     }
 
     maxLives = settings.lives;
-    platformWidthPct = settings.widthPct;
 
     if (slideSpeedInput) {
         slideSpeedInput.value = slideSpeedMult;
@@ -1090,10 +1157,13 @@ function startGame() {
     worldWidth = window.innerWidth;
     worldHeight = window.innerHeight;
     boxSize = Math.min(Math.max(worldWidth * 0.15, MIN_BOX_SIZE), 120);
-    const platformWidth = Math.min(
-        Math.max(worldWidth * platformWidthPct, MIN_PLATFORM_WIDTH),
-        boxSize * MAX_PLATFORM_GIFT_WIDTHS
-    );
+    const preset = getPreset();
+    const platformWidth = preset.platformGifts
+        ? boxSize * preset.platformGifts
+        : Math.min(
+            Math.max(worldWidth * preset.widthPct, MIN_PLATFORM_WIDTH),
+            boxSize * MAX_PLATFORM_GIFT_WIDTHS
+        );
 
     // Create Platform
     platform = Bodies.rectangle(worldWidth / 2, worldHeight - 50, platformWidth, PLATFORM_HEIGHT, {
@@ -1156,9 +1226,7 @@ function spawnBox() {
     let currentHeight = boxSize;
 
     if (randomSizes) {
-        let variance = 0.10;
-        if (currentDifficulty === 'easy') variance = 0.05;
-        else if (currentDifficulty === 'hard') variance = 0.20;
+        const variance = getPreset().sizeVariance;
 
         const widthFactor = 1 + (Math.random() * variance * 2 - variance);
         const heightFactor = 1 + (Math.random() * variance * 2 - variance);
@@ -1333,11 +1401,16 @@ function update() {
                 physicsAccumulator -= FIXED_PHYSICS_DT;
             }
 
+            if (gameMode === 'tower') {
+                updateTowerScore(clampedDt);
+            }
+
             // Check fallen boxes (iterate backwards so removal is safe)
             for (let i = boxes.length - 1; i >= 0; i--) {
                 const box = boxes[i];
                 if (box.position.y > worldHeight + 100) {
-                    if (box.hasScored) {
+                    // Tower keeps its best stack; Classic loses the gift's point
+                    if (box.hasScored && gameMode === 'classic') {
                         box.hasScored = false;
                         const oldScore = score;
                         score = Math.max(0, score - 1);
@@ -1402,20 +1475,23 @@ function gameOver() {
 
     if (restartBtn) restartBtn.disabled = true;
 
-    // Recalculate stable score from boxes still above the bottom edge
-    const validBoxes = boxes.filter(b => b.hasScored && b.position.y < worldHeight);
-    score = validBoxes.length;
+    if (gameMode === 'classic') {
+        // Classic: score is the gifts still above the bottom edge
+        const validBoxes = boxes.filter(b => b.hasScored && b.position.y < worldHeight);
+        score = validBoxes.length;
+    }
+    // Tower: score is already the most settled gifts reached (updateTowerScore).
 
     scoreElement.innerText = `${score}`;
     finalScoreElement.innerText = score;
 
-    const savedTop = loadFloat('giftStackerHighScore', 0);
-    const isGlobalHighScore = Boolean(window.Leaderboard && window.Leaderboard.qualifiesForLeaderboard(score));
+    const savedTop = loadFloat(highScoreKey(), 0);
+    const isGlobalHighScore = Boolean(window.Leaderboard && window.Leaderboard.qualifiesForLeaderboard(score, gameMode));
 
     if (score > savedTop || isGlobalHighScore) {
         if (score > savedTop) {
             highScore = score;
-            localStorage.setItem('giftStackerHighScore', highScore);
+            localStorage.setItem(highScoreKey(), highScore);
             updateHighScoreDisplay();
             newRecordMsg.classList.remove('hidden');
         }
@@ -1503,8 +1579,8 @@ function gameOver() {
 }
 
 function updateHighScoreDisplay() {
-    if (gameOverHighScoreElement) gameOverHighScoreElement.innerText = `High Score: ${highScore}`;
-    localStorage.setItem('giftStackerHighScore', highScore);
+    if (gameOverHighScoreElement) gameOverHighScoreElement.innerText = `${GAME_MODE_LABELS[gameMode]} High Score: ${highScore}`;
+    localStorage.setItem(highScoreKey(), highScore);
 }
 
 function updateDebugDisplay() {
@@ -1603,6 +1679,12 @@ function updateSettingsUI() {
     else if (b <= 0.15) text = 'Low';
     else if (b > 0.35) text = 'High';
     bounceVal.innerText = `${text} (${b})`;
+
+    if (modeHint) {
+        modeHint.innerText = gameMode === 'tower'
+            ? 'A narrow platform and one miss. Score is your tallest stack.'
+            : 'A wide platform and several lives. Score is the gifts left standing.';
+    }
 }
 
 function adjustColor(color, amount) {
@@ -1661,6 +1743,16 @@ function checkScore(body, otherBody) {
     if (body.label === 'box' && !body.hasScored && !body.isStatic) {
         if (otherBody.label === 'platform' || otherBody.label === 'box') {
             body.hasScored = true;
+            body.wasPerfect = otherBody.label === 'box' &&
+                Math.abs(body.position.x - otherBody.position.x) < (body.boxWidth || boxSize) * 0.16;
+
+            if (gameMode === 'tower') {
+                // Tower scores a gift once it settles (see updateTowerScore), so a gift
+                // that lands and slides straight off never counts.
+                if (window.GiftVisuals) window.GiftVisuals.triggerBoxLandAnim(body);
+                return;
+            }
+
             const newScore = boxes.filter(b => b.hasScored).length;
 
             if (newScore > score) {
@@ -1670,17 +1762,52 @@ function checkScore(body, otherBody) {
                 Sound.playScore();
 
                 if (window.GiftVisuals) {
-                    const isPerfect = otherBody.label === 'box' &&
-                        Math.abs(body.position.x - otherBody.position.x) < (body.boxWidth || boxSize) * 0.16;
-                    const halfH = (body.boxHeight || boxSize) / 2;
                     window.GiftVisuals.triggerBoxLandAnim(body);
-                    window.GiftVisuals.spawnLandingJuice(body.position.x, body.position.y + halfH * 0.85, {
-                        isPerfect,
-                        label: isPerfect ? 'NICE! +1' : '+1'
-                    });
+                    celebrateScoredBox(body);
                 }
             }
         }
+    }
+}
+
+function celebrateScoredBox(body) {
+    if (!window.GiftVisuals) return;
+    const halfH = (body.boxHeight || boxSize) / 2;
+    window.GiftVisuals.spawnLandingJuice(body.position.x, body.position.y + halfH * 0.85, {
+        isPerfect: body.wasPerfect,
+        label: body.wasPerfect ? 'NICE! +1' : '+1'
+    });
+}
+
+// Tower: a landed gift is "settled" once it has stayed nearly still for TOWER_SETTLE_MS.
+// The score is the most settled gifts on the stack at any one time, so gifts knocked
+// off later never lower it.
+const TOWER_SETTLE_MS = 250;
+const TOWER_SETTLE_SPEED = 0.35;
+const TOWER_SETTLE_SPIN = 0.02;
+
+function updateTowerScore(dtMs) {
+    let newlySettled = null;
+
+    boxes.forEach(box => {
+        if (!box.hasScored || box.isSettled || box.isStatic) return;
+        const still = box.speed < TOWER_SETTLE_SPEED && Math.abs(box.angularVelocity) < TOWER_SETTLE_SPIN;
+        box.stillMs = still ? (box.stillMs || 0) + dtMs : 0;
+        if (box.stillMs >= TOWER_SETTLE_MS) {
+            box.isSettled = true;
+            newlySettled = box;
+        }
+    });
+
+    if (!newlySettled) return;
+
+    const settledOnStack = boxes.filter(b => b.isSettled && b.position.y < worldHeight).length;
+    if (settledOnStack > score) {
+        const oldScore = score;
+        score = settledOnStack;
+        animateScoreUI(oldScore, score);
+        Sound.playScore();
+        celebrateScoredBox(newlySettled);
     }
 }
 
