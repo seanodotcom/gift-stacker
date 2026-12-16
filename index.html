@@ -112,7 +112,7 @@
 
         </div>
 
-        <div class="version-info"><span id="version-text">v0.13</span> by Sean O</div>
+        <div class="version-info"><span id="version-text">v0.14</span> by Sean O</div>
     </div>
 
     <div id="toast" class="hidden" role="status" aria-live="polite"></div>
@@ -122,13 +122,17 @@
         <h2>Game Paused</h2>
         <button id="resume-btn">Resume</button>
 
-        <div class="checkbox-row inline-block" style="justify-content: center; margin: 10px 0;">
+        <div class="checkbox-row inline-block" style="justify-content: center; margin: 10px 0 4px 0;">
+            <input type="checkbox" id="pause-music-enabled">
+            <label for="pause-music-enabled">Background Music</label>
+        </div>
+        <div class="checkbox-row inline-block" style="justify-content: center; margin: 4px 0 10px 0;">
             <input type="checkbox" id="pause-sound-enabled">
             <label for="pause-sound-enabled">Sound Effects</label>
         </div>
 
         <button id="quit-game-btn" class="secondary-btn">Quit Game</button>
-        <button id="release-notes-btn" class="text-link">ℹ️ Gift Stacker v0.13</button>
+        <button id="release-notes-btn" class="text-link">ℹ️ Gift Stacker v0.14</button>
     </div>
 
     <!-- Quit Confirmation Modal -->
@@ -152,8 +156,17 @@
 
     <!-- Release Notes Modal -->
     <div id="release-notes-modal" class="modal hidden" role="dialog" aria-modal="true">
-        <h2>Release Notes v0.13</h2>
+        <h2>Release Notes v0.14</h2>
         <div class="scroll-content">
+            <h3>v0.14 - The "Precision &amp; Groove" Update 🎵</h3>
+            <ul>
+                <li><strong>Tighter sweep:</strong> The claw stays focused around the platform and stack instead of drifting all the way to the screen edges.</li>
+                <li><strong>Background music:</strong> Added custom looping soundtracks for all 7 themes (generated with Lyria 4) that crossfade as you switch themes, with a dedicated Background Music toggle in Settings and Pause.</li>
+                <li><strong>Crisper sound effects:</strong> Upgraded gift landings with a tactile velocity-scaled thud, softer air whoosh on drop, and distinct chimes for each drop tier.</li>
+                <li><strong>Nice &amp; Excellent drops:</strong> Narrowed the <strong>NICE!</strong> alignment window and added a dead-center <strong>EXCELLENT!</strong> celebration with double rings, stars, and a sparkle chord.</li>
+                <li><strong>Let it fall:</strong> Game Over now waits for a toppling stack to finish plummeting off-screen before appearing (tap or press Space to skip ahead).</li>
+            </ul>
+            <hr>
             <h3>v0.13 - The "Altitude" Update 📏</h3>
             <ul>
                 <li><strong>Altitude rail:</strong> A ruler beside your Tower shows how high you are, a line at your best, pennants at the Top 10 scores, and milestone stars to reach.</li>
@@ -363,6 +376,10 @@
             <input type="range" id="bounce" min="0" max="0.5" step="0.05" value="0.0">
         </div>
         <div class="setting-row checkbox-row">
+            <input type="checkbox" id="music-enabled" checked>
+            <label for="music-enabled">Background Music</label>
+        </div>
+        <div class="setting-row checkbox-row">
             <input type="checkbox" id="sound-enabled" checked>
             <label for="sound-enabled">Sound Effects</label>
         </div>
@@ -489,8 +506,8 @@
         </div>
     </div>
 
-    <script src="visuals.js?v=0.13-1"></script>
-    <script src="game.js?v=0.13-1"></script>
+    <script src="visuals.js?v=0.14-1"></script>
+    <script src="game.js?v=0.14-5"></script>
 </body>
 
 </html>

@@ -11,6 +11,14 @@ Each mode has its own high score and its own leaderboard tab.
 
 [Play Gift Stacker](https://gift.seano.fun/)
 
+## v0.14
+
+- **Tighter horizontal sweep:** The held gift now turns around near the platform and stack instead of traveling all the way to the extreme screen edges, cutting dead travel time while keeping room to overshoot or reach a leaning tower.
+- **Background music:** Added custom looping soundtracks for every theme (Standard, Christmas, Neon City, Underwater, Jungle Nights, Sky Circus, and Like Clockwork — generated with Lyria 4) that crossfade when you switch themes, duck softly on menus, pause when the tab is hidden, and have their own **Background Music** toggle in Settings and Pause.
+- **Sound effects:** Replaced the gift landing beep with a layered, velocity-scaled cardboard thud, upgraded the release whoosh and miss tone, and added distinct chimes for normal, Nice, and Excellent drops.
+- **Nice & Excellent drops:** Narrowed the **NICE!** alignment range and added a dead-center **EXCELLENT!** tier with a brighter double shock ring, star burst, and sparkle chord.
+- **Let it fall:** When a stack topples on your final life, the Game Over screen waits so you can watch the gifts finish plummeting off-screen (tap or press Space to skip ahead).
+
 ## v0.13
 
 - **Altitude rail:** In Tower mode, a ruler beside the stack shows its height, a dashed line at your best score, pennants at the Top 10 Tower scores, and milestone stars at 10, 25, 50, 75, 100 and beyond.

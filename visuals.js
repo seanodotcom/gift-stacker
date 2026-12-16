@@ -1114,16 +1114,29 @@
         },
 
         // Spawn themed landing impact particles & floating score popup in world space
-        spawnLandingJuice: function (worldX, worldY, { isPerfect = false, label = '+1' } = {}) {
+        spawnLandingJuice: function (worldX, worldY, { quality, isPerfect = false, label = '+1' } = {}) {
+            const tier = quality || (isPerfect ? 'nice' : 'normal');
+            const isExcellent = tier === 'excellent';
+            const isNice = tier === 'nice';
+            const isElevated = isExcellent || isNice;
+
             if (this.reducedMotion) {
                 if (label) {
-                    this.popups.push({ x: worldX, y: worldY - 12, text: label, isPerfect, life: 1, maxLife: 0.9 });
+                    this.popups.push({
+                        x: worldX,
+                        y: worldY - 12,
+                        text: label,
+                        quality: tier,
+                        isPerfect: isElevated,
+                        life: 1,
+                        maxLife: isExcellent ? 1.25 : 0.9
+                    });
                 }
                 return;
             }
 
             const style = this.getStyle();
-            const count = isPerfect ? 18 : 11;
+            const count = isExcellent ? 28 : (isNice ? 18 : 11);
 
             let colors;
             const illustrated = ILLUSTRATED_THEMES[this.theme];
@@ -1138,49 +1151,68 @@
             } else {
                 colors = ['#f6d186', '#fff6e8', '#e87e76', '#92c29d'];
             }
+            if (isExcellent) {
+                colors = ['#ffe066', '#ffffff', ...colors];
+            }
 
             for (let i = 0; i < count; i++) {
-                const spread = (Math.PI * 1.15) * (i / Math.max(1, count - 1)) - Math.PI * 1.075;
+                const spread = (Math.PI * (isExcellent ? 1.3 : 1.15)) * (i / Math.max(1, count - 1)) - Math.PI * (isExcellent ? 1.15 : 1.075);
                 const angle = spread + (Math.random() - 0.5) * 0.35;
-                const speed = (isPerfect ? 3.2 : 2.1) + Math.random() * 2.8;
+                const speed = (isExcellent ? 4.0 : (isNice ? 3.0 : 2.1)) + Math.random() * 2.8;
+                const baseKind = illustrated ? illustrated.particle : (style === 'cartoon' ? 'star' : (style === 'toy' ? 'spark' : 'confetti'));
                 this.particles.push({
                     x: worldX + (Math.random() - 0.5) * 28,
                     y: worldY,
                     vx: Math.cos(angle) * speed,
-                    vy: Math.sin(angle) * speed - 1.2,
+                    vy: Math.sin(angle) * speed - (isExcellent ? 1.8 : 1.2),
                     gravity: style === 'paper' ? 0.08 : 0.14,
                     drag: style === 'paper' ? 0.965 : 0.985,
-                    size: style === 'paper' ? 5 + Math.random() * 4.5 : 4 + Math.random() * 4.5,
+                    size: (style === 'paper' ? 5 + Math.random() * 4.5 : 4 + Math.random() * 4.5) * (isExcellent ? 1.15 : 1),
                     rot: Math.random() * Math.PI * 2,
                     vrot: (Math.random() - 0.5) * 0.24,
                     color: colors[i % colors.length],
                     life: 1,
-                    decay: 1.15 + Math.random() * 0.55,
-                    kind: illustrated ? illustrated.particle : (style === 'cartoon' ? 'star' : (style === 'toy' ? 'spark' : 'confetti'))
+                    decay: (isExcellent ? 0.95 : 1.15) + Math.random() * 0.55,
+                    kind: (isExcellent && i % 3 === 0) ? 'star' : baseKind
                 });
             }
 
-            // Impact shock ring
+            // Impact shock ring(s)
+            const primaryRingColor = isExcellent
+                ? '#ffe066'
+                : (illustrated ? illustrated.sightline : this.theme === 'neon'
+                    ? (isNice ? '#ffe600' : '#00fff2')
+                    : (this.theme === 'christmas' ? '#ffd166' : '#ffffff'));
             this.rings.push({
                 x: worldX,
                 y: worldY,
                 radius: 10,
-                maxRadius: isPerfect ? 68 : 44,
+                maxRadius: isExcellent ? 88 : (isNice ? 64 : 44),
                 life: 1,
-                color: illustrated ? illustrated.sightline : this.theme === 'neon'
-                    ? (isPerfect ? '#ffe600' : '#00fff2')
-                    : (this.theme === 'christmas' ? '#ffd166' : '#ffffff'),
+                color: primaryRingColor,
                 style
             });
+            if (isExcellent) {
+                this.rings.push({
+                    x: worldX,
+                    y: worldY,
+                    radius: 6,
+                    maxRadius: 56,
+                    life: 0.92,
+                    color: '#ffffff',
+                    style
+                });
+            }
 
             if (label) {
                 this.popups.push({
                     x: worldX,
-                    y: worldY - 22,
+                    y: worldY - (isExcellent ? 26 : 22),
                     text: label,
-                    isPerfect,
+                    quality: tier,
+                    isPerfect: isElevated,
                     life: 1,
-                    maxLife: isPerfect ? 1.15 : 0.9
+                    maxLife: isExcellent ? 1.35 : (isNice ? 1.15 : 0.9)
                 });
             }
         },
@@ -2187,20 +2219,34 @@
                 ctx.restore();
             });
 
-            // 4. Floating +1 / PERFECT! popups
+            // 4. Floating +1 / NICE! / EXCELLENT! popups
             this.popups.forEach((pop) => {
                 ctx.save();
                 const alpha = Math.min(1, pop.life * 1.8);
                 ctx.globalAlpha = Math.max(0, alpha);
-                const fontSize = pop.isPerfect ? 26 : 22;
+                const isExcellent = pop.quality === 'excellent';
+                const isNice = pop.quality === 'nice' || (!pop.quality && pop.isPerfect);
+                const fontSize = isExcellent ? 31 : (isNice ? 26 : 22);
+                const elapsed = 1 - pop.life;
+                const popScale = (isExcellent && !this.reducedMotion && elapsed < 0.24)
+                    ? 1 + 0.28 * Math.sin((elapsed / 0.24) * Math.PI)
+                    : 1;
+                ctx.translate(pop.x, pop.y);
+                if (popScale !== 1) ctx.scale(popScale, popScale);
                 ctx.font = `700 ${fontSize}px 'Chewy', ui-rounded, system-ui, sans-serif`;
                 ctx.textAlign = 'center';
                 ctx.lineJoin = 'round';
-                ctx.lineWidth = 4.5;
-                ctx.strokeStyle = this.theme === 'christmas' ? '#1e1b2e' : 'rgba(15, 23, 42, 0.72)';
-                ctx.strokeText(pop.text, pop.x, pop.y);
-                ctx.fillStyle = pop.isPerfect ? '#ffd166' : (this.theme === 'neon' ? '#00fff2' : '#ffffff');
-                ctx.fillText(pop.text, pop.x, pop.y);
+                ctx.lineWidth = isExcellent ? 5.5 : 4.5;
+                if (isExcellent) {
+                    ctx.shadowColor = 'rgba(255, 209, 102, 0.85)';
+                    ctx.shadowBlur = 14;
+                }
+                ctx.strokeStyle = this.theme === 'christmas' ? '#1e1b2e' : 'rgba(15, 23, 42, 0.78)';
+                ctx.strokeText(pop.text, 0, 0);
+                ctx.fillStyle = isExcellent
+                    ? '#fff1a8'
+                    : (isNice ? '#ffd166' : (this.theme === 'neon' ? '#00fff2' : '#ffffff'));
+                ctx.fillText(pop.text, 0, 0);
                 ctx.restore();
             });
 

@@ -120,6 +120,7 @@ if (oldTowerSpeeds && slideSpeedMult === oldTowerSpeeds.slide && dropSpeedMult =
 }
 let randomSizes = localStorage.getItem('giftStackerRandomSizes') !== 'false'; // Default true
 let soundEnabled = localStorage.getItem('giftStackerSound') !== 'false'; // Default true
+let musicEnabled = localStorage.getItem('giftStackerMusic') !== 'false'; // Default true
 let currentTheme = localStorage.getItem('giftStackerTheme') || 'standard';
 
 // Lives & Arena Dimensions
@@ -138,6 +139,15 @@ let maxDropTime = defaultPreset.dropTime; // Seconds, null if disabled
 let currentDropTimer = maxDropTime || 0;
 let timerDelay = 0; // Delay before timer starts dropping (for visual fill)
 let spawnDelayTimer = 0; // Frame-driven spawn cooldown after dropping
+let collapseElapsedMs = 0;
+let collapseQuietMs = 0;
+const COLLAPSE_EMPTY_DELAY_MS = 220;
+const COLLAPSE_SETTLE_MS = 350;
+const COLLAPSE_MAX_MS = 3500;
+const COLLAPSE_SKIP_GRACE_MS = 350;
+const COLLAPSE_FALL_SPEED = 1.6;
+const COLLAPSE_FALL_VY = 1.8;
+const COLLAPSE_FALL_SPIN = 0.06;
 let scoreAnimTimeoutId = null;
 let toastFadeTimeoutId = null;
 let toastHideTimeoutId = null;
@@ -165,6 +175,7 @@ let debugMode = false;
 
 const Sound = {
     ctx: null,
+    noiseBuffer: null,
     lastLandTime: 0,
     init: function () {
         if (!this.ctx) {
@@ -175,6 +186,15 @@ const Sound = {
         }
         if (this.ctx && this.ctx.state === 'suspended') {
             this.ctx.resume().catch(() => {});
+        }
+        if (this.ctx && !this.noiseBuffer) {
+            const length = Math.floor(this.ctx.sampleRate * 0.5);
+            const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < length; i++) {
+                data[i] = Math.random() * 2 - 1;
+            }
+            this.noiseBuffer = buffer;
         }
     },
     playTone: function (freq, type, duration, vol = 0.1) {
@@ -194,58 +214,370 @@ const Sound = {
         osc.start(now);
         osc.stop(now + duration);
     },
+    playBell: function (freq, delay = 0, duration = 0.24, vol = 0.11, overtoneMult = 2) {
+        if (!soundEnabled) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const start = this.ctx.currentTime + delay;
+
+        // Warm fundamental
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.linearRampToValueAtTime(vol, start + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0008, start + duration);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(start);
+        osc.stop(start + duration + 0.02);
+
+        // Soft harmonic sparkle that fades faster
+        const over = this.ctx.createOscillator();
+        const overGain = this.ctx.createGain();
+        over.type = 'triangle';
+        over.frequency.setValueAtTime(freq * overtoneMult, start);
+        overGain.gain.setValueAtTime(0.0001, start);
+        overGain.gain.linearRampToValueAtTime(vol * 0.26, start + 0.006);
+        overGain.gain.exponentialRampToValueAtTime(0.0008, start + duration * 0.45);
+        over.connect(overGain);
+        overGain.connect(this.ctx.destination);
+        over.start(start);
+        over.stop(start + duration * 0.5);
+    },
     playWhoosh: function () {
         if (!soundEnabled) return;
         this.init();
         if (!this.ctx) return;
 
         const now = this.ctx.currentTime;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(200, now);
-        osc.frequency.exponentialRampToValueAtTime(100, now + 0.2);
-        gain.gain.setValueAtTime(0.05, now);
-        gain.gain.linearRampToValueAtTime(0, now + 0.2);
-        osc.connect(gain);
-        gain.connect(this.ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.2);
+
+        // Subtle release click
+        const clickOsc = this.ctx.createOscillator();
+        const clickGain = this.ctx.createGain();
+        clickOsc.type = 'triangle';
+        clickOsc.frequency.setValueAtTime(520, now);
+        clickOsc.frequency.exponentialRampToValueAtTime(220, now + 0.035);
+        clickGain.gain.setValueAtTime(0.045, now);
+        clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+        clickOsc.connect(clickGain);
+        clickGain.connect(this.ctx.destination);
+        clickOsc.start(now);
+        clickOsc.stop(now + 0.045);
+
+        // Soft filtered air whoosh
+        if (this.noiseBuffer) {
+            const noise = this.ctx.createBufferSource();
+            noise.buffer = this.noiseBuffer;
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = 'bandpass';
+            filter.Q.setValueAtTime(1.8, now);
+            filter.frequency.setValueAtTime(950, now);
+            filter.frequency.exponentialRampToValueAtTime(260, now + 0.17);
+
+            const gain = this.ctx.createGain();
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(0.07, now + 0.03);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+
+            noise.connect(filter);
+            filter.connect(gain);
+            gain.connect(this.ctx.destination);
+            noise.start(now);
+            noise.stop(now + 0.19);
+        }
     },
-    playLand: function () {
+    playLand: function (impactSpeed = 6) {
         if (!soundEnabled) return;
         const nowMs = performance.now();
-        if (nowMs - this.lastLandTime < 100) return; // Debounce rapid wobble collisions
+        if (nowMs - this.lastLandTime < 85) return; // Debounce rapid wobble collisions
         this.lastLandTime = nowMs;
 
-        this.playTone(80, 'sine', 0.1, 0.2);
-        setTimeout(() => {
-            this.playTone(60, 'sine', 0.1, 0.2);
-        }, 80);
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const intensity = Math.min(1, Math.max(0.28, (impactSpeed - 1.2) / 9.5));
+        const jitter = 0.94 + Math.random() * 0.12;
+
+        // 1. Low-end gift weight thump
+        const bodyOsc = this.ctx.createOscillator();
+        const bodyGain = this.ctx.createGain();
+        bodyOsc.type = 'sine';
+        bodyOsc.frequency.setValueAtTime(155 * jitter, now);
+        bodyOsc.frequency.exponentialRampToValueAtTime(46 * jitter, now + 0.095);
+        bodyGain.gain.setValueAtTime(0.001, now);
+        bodyGain.gain.linearRampToValueAtTime(0.32 * intensity, now + 0.004);
+        bodyGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+        bodyOsc.connect(bodyGain);
+        bodyGain.connect(this.ctx.destination);
+        bodyOsc.start(now);
+        bodyOsc.stop(now + 0.13);
+
+        // 2. Warm hollow cardboard knock
+        const boxOsc = this.ctx.createOscillator();
+        const boxFilter = this.ctx.createBiquadFilter();
+        const boxGain = this.ctx.createGain();
+        boxOsc.type = 'triangle';
+        boxOsc.frequency.setValueAtTime(270 * jitter, now);
+        boxOsc.frequency.exponentialRampToValueAtTime(125 * jitter, now + 0.055);
+        boxFilter.type = 'lowpass';
+        boxFilter.frequency.setValueAtTime(580, now);
+        boxGain.gain.setValueAtTime(0.001, now);
+        boxGain.gain.linearRampToValueAtTime(0.16 * intensity, now + 0.003);
+        boxGain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+        boxOsc.connect(boxFilter);
+        boxFilter.connect(boxGain);
+        boxGain.connect(this.ctx.destination);
+        boxOsc.start(now);
+        boxOsc.stop(now + 0.08);
+
+        // 3. Crisp wrapped-paper contact slap
+        if (this.noiseBuffer) {
+            const slap = this.ctx.createBufferSource();
+            slap.buffer = this.noiseBuffer;
+            const slapFilter = this.ctx.createBiquadFilter();
+            slapFilter.type = 'bandpass';
+            slapFilter.frequency.setValueAtTime(980 * jitter, now);
+            slapFilter.Q.setValueAtTime(1.35, now);
+
+            const slapGain = this.ctx.createGain();
+            slapGain.gain.setValueAtTime(0.001, now);
+            slapGain.gain.linearRampToValueAtTime(0.2 * intensity, now + 0.002);
+            slapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+
+            slap.connect(slapFilter);
+            slapFilter.connect(slapGain);
+            slapGain.connect(this.ctx.destination);
+            slap.start(now);
+            slap.stop(now + 0.065);
+        }
     },
     playDrop: function () {
         this.playWhoosh();
     },
-    playScore: function () {
+    playMiss: function () {
         if (!soundEnabled) return;
-        // Happy chime (Two-tone perfect 5th)
-        this.playTone(523.25, 'sine', 0.15, 0.1); // C5
-        setTimeout(() => this.playTone(783.99, 'sine', 0.2, 0.1), 100); // G5
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const filter = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(230, now);
+        osc.frequency.exponentialRampToValueAtTime(105, now + 0.28);
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(520, now);
+        gain.gain.setValueAtTime(0.16, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.32);
+    },
+    playScore: function (quality = 'normal') {
+        if (!soundEnabled) return;
+        if (quality === 'excellent') {
+            // Sparkling dead-center fanfare chord (C5 -> E5 -> G5 -> C6 + E6 shimmer)
+            this.playBell(523.25, 0.0, 0.24, 0.12, 2);
+            this.playBell(659.25, 0.055, 0.26, 0.12, 2);
+            this.playBell(783.99, 0.11, 0.28, 0.13, 2);
+            this.playBell(1046.50, 0.165, 0.46, 0.15, 2);
+            this.playBell(1318.51, 0.21, 0.42, 0.08, 3);
+        } else if (quality === 'nice') {
+            // Bright upbeat triad (E5 -> G5 -> C6)
+            this.playBell(659.25, 0.0, 0.2, 0.11, 2);
+            this.playBell(783.99, 0.075, 0.22, 0.11, 2);
+            this.playBell(1046.50, 0.15, 0.3, 0.12, 2);
+        } else {
+            // Cozy two-tone chime (C5 -> G5)
+            this.playBell(523.25, 0.0, 0.18, 0.1, 2);
+            this.playBell(783.99, 0.09, 0.24, 0.1, 2);
+        }
     },
     playGameOver: function (isHighScore) {
         if (!soundEnabled) return;
 
         if (isHighScore) {
-            // Ta-daa! Major Arpeggio
-            this.playTone(523.25, 'triangle', 0.2, 0.2); // C5
-            setTimeout(() => this.playTone(659.25, 'triangle', 0.2, 0.2), 150); // E5
-            setTimeout(() => this.playTone(783.99, 'triangle', 0.2, 0.2), 300); // G5
-            setTimeout(() => this.playTone(1046.50, 'triangle', 0.6, 0.3), 450); // C6
+            // Ta-daa! Warm bell major arpeggio
+            this.playBell(523.25, 0.0, 0.28, 0.15, 2); // C5
+            this.playBell(659.25, 0.13, 0.28, 0.15, 2); // E5
+            this.playBell(783.99, 0.26, 0.3, 0.16, 2); // G5
+            this.playBell(1046.50, 0.39, 0.65, 0.2, 2); // C6
         } else {
-            // Pleasant Conclusion (Descending)
-            this.playTone(392.00, 'sine', 0.4, 0.1); // G4
-            setTimeout(() => this.playTone(329.63, 'sine', 0.5, 0.1), 200); // E4
-            setTimeout(() => this.playTone(261.63, 'sine', 0.8, 0.1), 400); // C4
+            // Pleasant descending conclusion
+            this.playBell(392.00, 0.0, 0.38, 0.11, 2); // G4
+            this.playBell(329.63, 0.19, 0.44, 0.11, 2); // E4
+            this.playBell(261.63, 0.38, 0.65, 0.12, 2); // C4
+        }
+    }
+};
+
+const Music = {
+    defaultSrc: 'audio/bgm.mp3?v=0.14-1',
+    themeTracks: {
+        christmas: 'audio/bgm-christmas.mp3?v=0.14-1',
+        neon: 'audio/bgm-neon.mp3?v=0.14-1',
+        underwater: 'audio/bgm-underwater.mp3?v=0.14-1',
+        jungle: 'audio/bgm-jungle.mp3?v=0.14-1',
+        circus: 'audio/bgm-circus.mp3?v=0.14-1',
+        clockwork: 'audio/bgm-clockwork.mp3?v=0.14-1'
+    },
+    tracks: {},
+    audio: null,
+    currentSrc: null,
+    hasStarted: false,
+    PLAYING_VOL: 0.3,
+    DUCKED_VOL: 0.15,
+
+    getSrcForTheme: function (theme) {
+        return this.themeTracks[theme] || this.defaultSrc;
+    },
+
+    getOrCreateTrack: function (src) {
+        let entry = this.tracks[src];
+        if (entry) return entry.unavailable ? null : entry;
+        entry = { el: null, unavailable: false, fadeTimer: null };
+        try {
+            const el = new Audio(src);
+            el.loop = true;
+            el.preload = 'auto';
+            el.volume = 0;
+            el.addEventListener('error', () => {
+                entry.unavailable = true;
+            });
+            entry.el = el;
+        } catch (err) {
+            entry.unavailable = true;
+        }
+        this.tracks[src] = entry;
+        return entry.unavailable ? null : entry;
+    },
+
+    fadeEntry: function (entry, volume, durationMs = 350, { pauseOnZero = false } = {}) {
+        if (!entry || !entry.el) return;
+        const el = entry.el;
+        if (entry.fadeTimer !== null) {
+            clearInterval(entry.fadeTimer);
+            entry.fadeTimer = null;
+        }
+        const target = Math.max(0, Math.min(1, volume));
+        const startVol = el.volume;
+        const delta = target - startVol;
+        if (Math.abs(delta) < 0.005 || durationMs <= 0) {
+            el.volume = target;
+            if (pauseOnZero && el.volume <= 0.001) el.pause();
+            return;
+        }
+        const steps = Math.max(1, Math.round(durationMs / 25));
+        let step = 0;
+        entry.fadeTimer = setInterval(() => {
+            step++;
+            const next = startVol + (delta * step) / steps;
+            el.volume = Math.max(0, Math.min(1, next));
+            if (step >= steps) {
+                clearInterval(entry.fadeTimer);
+                entry.fadeTimer = null;
+                if (pauseOnZero && el.volume <= 0.001) el.pause();
+            }
+        }, 25);
+    },
+
+    getDesiredVolume: function () {
+        if (!musicEnabled || document.hidden) return 0;
+        return ((gameState === 'PLAYING' || gameState === 'FALLING') && !isPaused)
+            ? this.PLAYING_VOL : this.DUCKED_VOL;
+    },
+
+    setTheme: function (theme) {
+        const nextSrc = this.getSrcForTheme(theme);
+        if (nextSrc === this.currentSrc) return;
+
+        const prevSrc = this.currentSrc;
+        const prevEntry = prevSrc ? this.tracks[prevSrc] : null;
+        this.currentSrc = nextSrc;
+
+        if (prevEntry && prevEntry.el && !prevEntry.el.paused) {
+            this.fadeEntry(prevEntry, 0, 260, { pauseOnZero: true });
+        }
+
+        const nextEntry = this.hasStarted ? this.getOrCreateTrack(nextSrc) : null;
+        this.audio = nextEntry ? nextEntry.el : null;
+
+        if (nextEntry && musicEnabled && this.hasStarted && !document.hidden) {
+            const playPromise = nextEntry.el.play();
+            if (playPromise && typeof playPromise.then === 'function') {
+                playPromise.then(() => {
+                    if (this.currentSrc === nextSrc) {
+                        this.fadeEntry(nextEntry, this.getDesiredVolume(), 420);
+                    }
+                }).catch(() => {});
+            } else {
+                this.fadeEntry(nextEntry, this.getDesiredVolume(), 420);
+            }
+        }
+    },
+
+    unlockAndSync: function () {
+        if (!musicEnabled || document.hidden) return;
+        const src = this.currentSrc || this.getSrcForTheme(currentTheme);
+        this.currentSrc = src;
+        const entry = this.getOrCreateTrack(src);
+        if (!entry) return;
+        this.audio = entry.el;
+        this.hasStarted = true;
+        const desired = this.getDesiredVolume();
+        if (entry.el.paused) {
+            const playPromise = entry.el.play();
+            if (playPromise && typeof playPromise.then === 'function') {
+                playPromise.then(() => {
+                    if (this.currentSrc === src) {
+                        this.fadeEntry(entry, this.getDesiredVolume(), 450);
+                    }
+                }).catch(() => {});
+            } else {
+                this.fadeEntry(entry, desired, 450);
+            }
+        } else {
+            this.fadeEntry(entry, desired, 300);
+        }
+    },
+
+    sync: function () {
+        const src = this.currentSrc || this.getSrcForTheme(currentTheme);
+        const entry = this.tracks[src];
+        if (!entry || entry.unavailable) {
+            if (musicEnabled && this.hasStarted && !document.hidden) {
+                this.unlockAndSync();
+            }
+            return;
+        }
+        if (!musicEnabled || document.hidden) {
+            Object.values(this.tracks).forEach(t => {
+                if (t.el && !t.el.paused) this.fadeEntry(t, 0, 220, { pauseOnZero: true });
+            });
+            return;
+        }
+        if (!this.hasStarted) return;
+        const desired = this.getDesiredVolume();
+        if (entry.el.paused) {
+            const playPromise = entry.el.play();
+            if (playPromise && typeof playPromise.then === 'function') {
+                playPromise.then(() => {
+                    if (this.currentSrc === src) {
+                        this.fadeEntry(entry, this.getDesiredVolume(), 350);
+                    }
+                }).catch(() => {});
+            } else {
+                this.fadeEntry(entry, desired, 350);
+            }
+        } else {
+            this.fadeEntry(entry, desired, 280);
         }
     }
 };
@@ -254,6 +586,7 @@ const Sound = {
 const menuBtn = document.getElementById('menu-btn');
 const pauseMenuModal = document.getElementById('pause-menu-modal');
 const pauseSoundEnabledInput = document.getElementById('pause-sound-enabled');
+const pauseMusicEnabledInput = document.getElementById('pause-music-enabled');
 const resumeBtn = document.getElementById('resume-btn');
 const quitGameBtn = document.getElementById('quit-game-btn');
 const releaseNotesBtn = document.getElementById('release-notes-btn');
@@ -294,6 +627,7 @@ const slideSpeedVal = document.getElementById('slide-speed-val');
 const dropSpeedVal = document.getElementById('drop-speed-val');
 const randomSizesInput = document.getElementById('random-sizes');
 const soundEnabledInput = document.getElementById('sound-enabled');
+const musicEnabledInput = document.getElementById('music-enabled');
 const bounceInput = document.getElementById('bounce');
 const bounceVal = document.getElementById('bounce-val');
 const livesContainer = document.getElementById('lives-container');
@@ -475,6 +809,7 @@ const Shop = {
     equip: function (key) {
         if (unlockedThemes[key]) {
             applyTheme(key);
+            Music.unlockAndSync();
             this.updateUI();
             updateVisualState();
         }
@@ -495,8 +830,8 @@ function isOpen(el) {
 }
 
 function handleInput(e) {
-    // Only capture gameplay drops when actively playing
-    if (gameState !== 'PLAYING' || isPaused) return;
+    // Only capture gameplay drops when actively playing (or allow skipping collapse after grace)
+    if ((gameState !== 'PLAYING' && gameState !== 'FALLING') || isPaused) return;
 
     // Allow UI interactions (modals, buttons, version Easter egg)
     if (
@@ -509,11 +844,54 @@ function handleInput(e) {
     }
 
     if (e.cancelable) e.preventDefault();
+    if (gameState === 'FALLING') {
+        if (collapseElapsedMs >= COLLAPSE_SKIP_GRACE_MS) {
+            gameOver();
+        }
+        return;
+    }
     Sound.init();
+    Music.unlockAndSync();
 
     if (currentBox && currentBox.isStatic) {
         dropBox();
     }
+}
+
+// Keep horizontal spawner travel focused around the platform/stack so extreme screen
+// edges don't add slow dead travel time, while still leaving room to overshoot or
+// track a leaning tower.
+function getSpawnerBounds(halfW) {
+    const screenMin = halfW;
+    const screenMax = Math.max(halfW, worldWidth - halfW);
+    const centerX = platform ? platform.position.x : worldWidth / 2;
+    const margin = gameMode === 'tower' ? boxSize * 1.35 : boxSize * 0.75;
+    const halfSpan = (platformHalfWidth || boxSize * 0.6) + margin;
+
+    let minX = centerX - halfSpan;
+    let maxX = centerX + halfSpan;
+
+    // If a tower leans toward one side, keep the top gift comfortably reachable
+    if (gameMode === 'tower' && boxes.length > 0) {
+        let topBox = null;
+        for (let i = 0; i < boxes.length; i++) {
+            const b = boxes[i];
+            if (!b.isStatic && b.hasScored && (!topBox || b.position.y < topBox.position.y)) {
+                topBox = b;
+            }
+        }
+        if (topBox) {
+            minX = Math.min(minX, topBox.position.x - boxSize * 1.35);
+            maxX = Math.max(maxX, topBox.position.x + boxSize * 1.35);
+        }
+    }
+
+    minX = Math.max(screenMin, minX);
+    maxX = Math.min(screenMax, maxX);
+    if (minX > maxX) {
+        return { minX: centerX, maxX: centerX };
+    }
+    return { minX, maxX };
 }
 
 function handleResize() {
@@ -524,19 +902,22 @@ function handleResize() {
     const deltaX = (newWidth - worldWidth) / 2;
     const deltaY = newHeight - worldHeight;
 
-    if (engine && gameState === 'PLAYING') {
+    worldWidth = newWidth;
+    worldHeight = newHeight;
+
+    if (engine && (gameState === 'PLAYING' || gameState === 'FALLING')) {
         Composite.allBodies(engine.world).forEach(body => {
             Body.setPosition(body, {
                 x: body.position.x + deltaX,
                 y: body.position.y + deltaY
             });
         });
-        spawnerX = Math.max(boxSize / 2, Math.min(newWidth - boxSize / 2, spawnerX + deltaX));
+        const halfW = currentBox ? (currentBox.boxWidth || boxSize) / 2 : boxSize / 2;
+        const bounds = getSpawnerBounds(halfW);
+        spawnerX = Math.max(bounds.minX, Math.min(bounds.maxX, spawnerX + deltaX));
         spawnerY += deltaY;
     }
 
-    worldWidth = newWidth;
-    worldHeight = newHeight;
     if (window.GiftVisuals) {
         window.GiftVisuals.resize();
     }
@@ -562,7 +943,11 @@ function init() {
             if (gameState === 'PLAYING' && !isPaused) {
                 e.preventDefault();
                 Sound.init();
+                Music.unlockAndSync();
                 dropBox();
+            } else if (gameState === 'FALLING' && collapseElapsedMs >= COLLAPSE_SKIP_GRACE_MS) {
+                e.preventDefault();
+                gameOver();
             }
         } else if (e.code === 'Escape') {
             handleEscapeKey();
@@ -625,6 +1010,7 @@ function init() {
             isPaused = true;
             pauseMenuModal.classList.remove('hidden');
             updateVisualState();
+            Music.sync();
         }
     });
 
@@ -634,6 +1020,7 @@ function init() {
         lastTime = performance.now();
         pauseMenuModal.classList.add('hidden');
         updateVisualState();
+        Music.sync();
     });
 
     quitGameBtn.addEventListener('click', () => {
@@ -846,7 +1233,7 @@ function init() {
         });
     }
 
-    // Sync Sound Toggles (single set of listeners)
+    // Sync Sound & Music Toggles (single set of listeners)
     if (pauseSoundEnabledInput) {
         pauseSoundEnabledInput.checked = soundEnabled;
         pauseSoundEnabledInput.addEventListener('change', () => {
@@ -864,6 +1251,32 @@ function init() {
         });
     }
 
+    if (pauseMusicEnabledInput) {
+        pauseMusicEnabledInput.checked = musicEnabled;
+        pauseMusicEnabledInput.addEventListener('change', () => {
+            musicEnabled = pauseMusicEnabledInput.checked;
+            if (musicEnabledInput) musicEnabledInput.checked = musicEnabled;
+            localStorage.setItem('giftStackerMusic', musicEnabled);
+            if (musicEnabled) Music.unlockAndSync();
+            else Music.sync();
+        });
+    }
+
+    if (musicEnabledInput) {
+        musicEnabledInput.checked = musicEnabled;
+        musicEnabledInput.addEventListener('change', () => {
+            musicEnabled = musicEnabledInput.checked;
+            if (pauseMusicEnabledInput) pauseMusicEnabledInput.checked = musicEnabled;
+            localStorage.setItem('giftStackerMusic', musicEnabled);
+            if (musicEnabled) Music.unlockAndSync();
+            else Music.sync();
+        });
+    }
+
+    document.addEventListener('visibilitychange', () => {
+        Music.sync();
+    });
+
     // Physics Gravity & Collision Events
     engine.world.gravity.y = BASE_GRAVITY * dropSpeedMult;
 
@@ -879,7 +1292,7 @@ function init() {
                     const impactSpeed = Math.hypot(relVx, relVy);
 
                     if (impactSpeed > 1.5) {
-                        Sound.playLand();
+                        Sound.playLand(impactSpeed);
                     }
 
                     if (bodyA.label === 'box') bodyA.isFalling = false;
@@ -908,8 +1321,11 @@ function init() {
         applyGameMode(gameMode, { overwriteSliders: false });
     }
 
-    // Initialize AudioContext on first click
-    document.addEventListener('click', () => Sound.init(), { once: true });
+    // Initialize AudioContext & background music on first click
+    document.addEventListener('click', () => {
+        Sound.init();
+        Music.unlockAndSync();
+    }, { once: true });
 
     updateVisualState();
     lastTime = performance.now();
@@ -934,8 +1350,11 @@ function handleEscapeKey() {
                 lastTime = performance.now();
                 pauseMenuModal.classList.add('hidden');
             }
+            Music.sync();
         }
         updateVisualState();
+    } else if (gameState === 'FALLING') {
+        gameOver();
     } else if (gameState === 'GAMEOVER') {
         if (isOpen(shopModal)) {
             Shop.close();
@@ -1070,10 +1489,66 @@ function loseLife() {
     updateLivesUI();
 
     if (lives > 0) {
-        Sound.playTone(150, 'sawtooth', 0.3, 0.1);
+        Sound.playMiss();
     }
 
     if (lives <= 0) {
+        beginCollapse();
+    }
+}
+
+// Let any collapsing stack finish tumbling off-screen before showing Game Over.
+function beginCollapse() {
+    if (gameState !== 'PLAYING') return;
+    gameState = 'FALLING';
+    spawnDelayTimer = 0;
+    collapseElapsedMs = 0;
+    collapseQuietMs = 0;
+    Sound.playMiss();
+
+    if (timerContainer) timerContainer.classList.add('hidden');
+
+    // Clear any un-dropped gift waiting in the claw so the view stays on the falling stack
+    if (currentBox) {
+        if (currentBox.render && currentBox.render.element) {
+            currentBox.render.element.remove();
+        }
+        Composite.remove(engine.world, currentBox);
+        currentBox = null;
+    }
+}
+
+function getOffscreenBottomY() {
+    const visibleBottom = (worldHeight / Math.max(0.3, cameraZoom)) - cameraOffsetY;
+    return Math.max(worldHeight + 100, visibleBottom + boxSize * 0.6);
+}
+
+function updateCollapse(dtMs) {
+    collapseElapsedMs += dtMs;
+
+    if (boxes.length === 0) {
+        collapseQuietMs += dtMs;
+        if (collapseQuietMs >= COLLAPSE_EMPTY_DELAY_MS) {
+            gameOver();
+        }
+        return;
+    }
+
+    const platformSurfaceY = worldHeight - 50 - (PLATFORM_HEIGHT / 2);
+    const stillFalling = boxes.some(b =>
+        b.position.y > platformSurfaceY ||
+        b.velocity.y >= COLLAPSE_FALL_VY ||
+        b.speed >= COLLAPSE_FALL_SPEED ||
+        Math.abs(b.angularVelocity) >= COLLAPSE_FALL_SPIN
+    );
+
+    if (stillFalling) {
+        collapseQuietMs = 0;
+    } else {
+        collapseQuietMs += dtMs;
+    }
+
+    if (collapseQuietMs >= COLLAPSE_SETTLE_MS || collapseElapsedMs >= COLLAPSE_MAX_MS) {
         gameOver();
     }
 }
@@ -1129,6 +1604,8 @@ function updateVisualState() {
 
 function clearPendingGameTimers() {
     spawnDelayTimer = 0;
+    collapseElapsedMs = 0;
+    collapseQuietMs = 0;
     if (scoreAnimTimeoutId !== null) {
         clearTimeout(scoreAnimTimeoutId);
         scoreAnimTimeoutId = null;
@@ -1195,6 +1672,8 @@ function startGame() {
     sceneElement.style.transform = 'scale(1)';
 
     updateVisualState();
+    Sound.init();
+    Music.unlockAndSync();
 
     // Tutorial Toast (Once per session)
     if (!sessionStorage.getItem('giftStackerTutorialShown')) {
@@ -1271,6 +1750,7 @@ function quitGame() {
     if (timerContainer) timerContainer.classList.add('hidden');
 
     updateVisualState();
+    Music.sync();
 }
 
 function spawnBox() {
@@ -1388,13 +1868,16 @@ function update() {
             updateDebugDisplay();
         }
 
-        if (gameState === 'PLAYING' && !isPaused) {
-            updateCamera(clampedDt);
+        if ((gameState === 'PLAYING' || gameState === 'FALLING') && !isPaused) {
+            const isPlaying = gameState === 'PLAYING';
+            if (isPlaying) {
+                updateCamera(clampedDt);
+            }
 
             const timeScale = clampedDt / 16.67;
 
             // Handle post-drop spawn cooldown (pauses cleanly when game is paused)
-            if (spawnDelayTimer > 0) {
+            if (isPlaying && spawnDelayTimer > 0) {
                 spawnDelayTimer -= clampedDt / 1000;
                 if (spawnDelayTimer <= 0) {
                     spawnDelayTimer = 0;
@@ -1405,7 +1888,7 @@ function update() {
             }
 
             // Update Drop Timer
-            if (currentBox && currentBox.isStatic && maxDropTime !== null) {
+            if (isPlaying && currentBox && currentBox.isStatic && maxDropTime !== null) {
                 if (timerDelay > 0) {
                     timerDelay -= clampedDt / 1000;
                     if (timerBar) timerBar.style.width = '100%';
@@ -1434,16 +1917,17 @@ function update() {
             }
 
             // Move Spawner / Current Box
-            if (currentBox && currentBox.isStatic) {
+            if (isPlaying && currentBox && currentBox.isStatic) {
                 const halfW = (currentBox.boxWidth || boxSize) / 2;
+                const { minX, maxX } = getSpawnerBounds(halfW);
                 spawnerX += spawnerDirection * (BASE_SPAWNER_SPEED * slideSpeedMult * timeScale);
 
-                if ((spawnerX > worldWidth - halfW && spawnerDirection > 0) ||
-                    (spawnerX < halfW && spawnerDirection < 0)) {
+                if ((spawnerX >= maxX && spawnerDirection > 0) ||
+                    (spawnerX <= minX && spawnerDirection < 0)) {
                     spawnerDirection *= -1;
                 }
 
-                spawnerX = Math.max(halfW, Math.min(worldWidth - halfW, spawnerX));
+                spawnerX = Math.max(minX, Math.min(maxX, spawnerX));
                 Body.setPosition(currentBox, { x: spawnerX, y: spawnerY });
                 Body.setVelocity(currentBox, { x: 0, y: 0 });
             }
@@ -1455,14 +1939,17 @@ function update() {
                 physicsAccumulator -= FIXED_PHYSICS_DT;
             }
 
-            if (gameMode === 'tower') {
+            if (isPlaying && gameMode === 'tower') {
                 updateTowerScore(clampedDt);
             }
 
             // Check fallen boxes (iterate backwards so removal is safe)
+            const offscreenBottomY = getOffscreenBottomY();
             for (let i = boxes.length - 1; i >= 0; i--) {
                 const box = boxes[i];
-                if (box.position.y > worldHeight + 100) {
+                if (!box.hasMissed && box.position.y > worldHeight + 100) {
+                    box.hasMissed = true;
+
                     // Tower keeps its best stack; Classic loses the gift's point
                     if (box.hasScored && gameMode === 'classic') {
                         box.hasScored = false;
@@ -1471,16 +1958,23 @@ function update() {
                         animateScoreUI(oldScore, score);
                     }
 
-                    // Clean up fallen box from physics world, DOM, and tracking array
+                    if (gameState === 'PLAYING') {
+                        loseLife();
+                    }
+                }
+
+                // Wait until the box actually clears the visible bottom edge (even when zoomed out)
+                if (box.position.y > offscreenBottomY) {
                     if (box.render && box.render.element) {
                         box.render.element.remove();
                     }
                     Composite.remove(engine.world, box);
                     boxes.splice(i, 1);
-
-                    loseLife();
-                    if (gameState !== 'PLAYING') break;
                 }
+            }
+
+            if (gameState === 'FALLING') {
+                updateCollapse(clampedDt);
             }
         }
 
@@ -1526,6 +2020,7 @@ function gameOver() {
     if (gameState === 'GAMEOVER') return;
     gameState = 'GAMEOVER';
     clearPendingGameTimers();
+    Music.sync();
 
     if (document.activeElement && typeof document.activeElement.blur === 'function') {
         document.activeElement.blur();
@@ -1681,6 +2176,7 @@ function openSettings() {
     dropSpeedInput.value = dropSpeedMult;
     randomSizesInput.checked = randomSizes;
     soundEnabledInput.checked = soundEnabled;
+    if (musicEnabledInput) musicEnabledInput.checked = musicEnabled;
     bounceInput.value = restitutionVal;
     updateSettingsUI();
 }
@@ -1700,6 +2196,7 @@ function applyTheme(theme) {
 
     currentTheme = validTheme;
     localStorage.setItem('giftStackerTheme', validTheme);
+    Music.setTheme(validTheme);
 }
 
 function saveSettings() {
@@ -1707,20 +2204,27 @@ function saveSettings() {
     dropSpeedMult = parseFloat(dropSpeedInput.value);
     randomSizes = randomSizesInput.checked;
     soundEnabled = soundEnabledInput.checked;
+    musicEnabled = musicEnabledInput ? musicEnabledInput.checked : musicEnabled;
     restitutionVal = parseFloat(bounceInput.value);
 
     localStorage.setItem('giftStackerSlideSpeed', slideSpeedMult);
     localStorage.setItem('giftStackerDropSpeed', dropSpeedMult);
     localStorage.setItem('giftStackerRandomSizes', randomSizes);
     localStorage.setItem('giftStackerSound', soundEnabled);
+    localStorage.setItem('giftStackerMusic', musicEnabled);
     localStorage.setItem('giftStackerTheme', currentTheme);
     localStorage.setItem('giftStackerBounce', restitutionVal);
 
     if (pauseSoundEnabledInput) {
         pauseSoundEnabledInput.checked = soundEnabled;
     }
+    if (pauseMusicEnabledInput) {
+        pauseMusicEnabledInput.checked = musicEnabled;
+    }
 
     if (soundEnabled) Sound.init();
+    if (musicEnabled) Music.unlockAndSync();
+    else Music.sync();
 
     settingsModal.classList.add('hidden');
     startScreen.classList.remove('hidden');
@@ -1755,7 +2259,7 @@ function adjustColor(color, amount) {
 // Tower: data for the altitude rail beside the stack (drawn by GiftVisuals).
 // highScore only changes at game over, so during a run it is the best to beat.
 function getAltitudeRailState() {
-    if (gameMode !== 'tower' || !platform || (gameState !== 'PLAYING' && gameState !== 'GAMEOVER')) return null;
+    if (gameMode !== 'tower' || !platform || (gameState !== 'PLAYING' && gameState !== 'FALLING' && gameState !== 'GAMEOVER')) return null;
     const board = window.Leaderboard && window.Leaderboard.topScores;
     return {
         surfaceY: worldHeight - 50 - (PLATFORM_HEIGHT / 2),
@@ -1812,12 +2316,31 @@ function updateCamera(dt) {
     }
 }
 
+// Drop alignment thresholds (fraction of box width, with small pixel floors so a moving
+// spawner never skips over the dead-center window between frames on narrow screens).
+const EXCELLENT_ALIGN_RATIO = 0.035;
+const EXCELLENT_MIN_PX = 3;
+const NICE_ALIGN_RATIO = 0.08;
+const NICE_MIN_PX = 6;
+
+function evaluateDropQuality(body, otherBody) {
+    const canGrade = otherBody.label === 'box' || (gameMode === 'tower' && otherBody.label === 'platform');
+    if (!canGrade) return 'normal';
+    const w = body.boxWidth || boxSize;
+    const offset = Math.abs(body.position.x - otherBody.position.x);
+    const excellentTol = Math.max(EXCELLENT_MIN_PX, w * EXCELLENT_ALIGN_RATIO);
+    if (offset <= excellentTol) return 'excellent';
+    const niceTol = Math.max(NICE_MIN_PX, w * NICE_ALIGN_RATIO);
+    if (offset <= niceTol) return 'nice';
+    return 'normal';
+}
+
 function checkScore(body, otherBody) {
+    if (gameState !== 'PLAYING') return;
     if (body.label === 'box' && !body.hasScored && !body.isStatic) {
         if (otherBody.label === 'platform' || otherBody.label === 'box') {
             body.hasScored = true;
-            body.wasPerfect = otherBody.label === 'box' &&
-                Math.abs(body.position.x - otherBody.position.x) < (body.boxWidth || boxSize) * 0.16;
+            body.dropQuality = evaluateDropQuality(body, otherBody);
 
             if (gameMode === 'tower') {
                 // Tower scores a gift once it settles (see updateTowerScore), so a gift
@@ -1832,7 +2355,7 @@ function checkScore(body, otherBody) {
                 const oldScore = score;
                 score = newScore;
                 animateScoreUI(oldScore, score);
-                Sound.playScore();
+                Sound.playScore(body.dropQuality);
 
                 if (window.GiftVisuals) {
                     window.GiftVisuals.triggerBoxLandAnim(body);
@@ -1846,9 +2369,14 @@ function checkScore(body, otherBody) {
 function celebrateScoredBox(body) {
     if (!window.GiftVisuals) return;
     const halfH = (body.boxHeight || boxSize) / 2;
+    const quality = body.dropQuality || 'normal';
+    const label = quality === 'excellent'
+        ? 'EXCELLENT! +1'
+        : (quality === 'nice' ? 'NICE! +1' : '+1');
     window.GiftVisuals.spawnLandingJuice(body.position.x, body.position.y + halfH * 0.85, {
-        isPerfect: body.wasPerfect,
-        label: body.wasPerfect ? 'NICE! +1' : '+1'
+        quality,
+        isPerfect: quality !== 'normal',
+        label
     });
 }
 
@@ -1879,7 +2407,7 @@ function updateTowerScore(dtMs) {
         const oldScore = score;
         score = settledOnStack;
         animateScoreUI(oldScore, score);
-        Sound.playScore();
+        Sound.playScore(newlySettled.dropQuality);
         celebrateScoredBox(newlySettled);
     }
 }
